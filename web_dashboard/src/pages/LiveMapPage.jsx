@@ -12,44 +12,58 @@ import L from 'leaflet';
 import axios from 'axios';
 import {
   Map as MapIcon,
-  Radio,
+  Bus,
   Download,
   LocateFixed,
   Bell,
   BellOff,
-  Wifi,
-  WifiOff,
   ChevronUp,
   ChevronDown,
   RefreshCw,
+  Users,
+  Gauge,
 } from 'lucide-react';
 import { API_BASE_URL } from '../config';
 import { socket } from '../services/socket';
 import { usePwaInstall } from '../hooks/usePwaInstall';
 import { getDistanceMeters } from '../utils/geo';
+import { translations } from '../i18n/translations';
 import CommuterCheckInPanel from '../components/CommuterCheckInPanel';
 
 const routeColors = {
-  '138': '#2563eb',
-  '120': '#9333ea',
-  '177': '#ea580c',
-  default: '#0d9488',
+  '138': '#1d4ed8',
+  '120': '#7c3aed',
+  '177': '#c2410c',
+  default: '#0f766e',
 };
 
-const crowdColors = {
-  LOW: 'bg-green-100 text-green-800 border-green-300',
-  MODERATE: 'bg-yellow-100 text-yellow-800 border-yellow-300',
-  HIGH: 'bg-orange-100 text-orange-800 border-orange-300',
-  PACKED: 'bg-red-100 text-red-800 border-red-300',
+const crowdBadgeStyles = {
+  LOW: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  MODERATE: 'bg-amber-50 text-amber-700 border-amber-200',
+  HIGH: 'bg-orange-50 text-orange-700 border-orange-200',
+  PACKED: 'bg-red-50 text-red-700 border-red-200',
 };
 
-const createBusIcon = (routeCode) => {
+const crowdDotHex = {
+  LOW: '#10b981',
+  MODERATE: '#f59e0b',
+  HIGH: '#f97316',
+  PACKED: '#ef4444',
+};
+
+const createBusIcon = (routeCode, crowdStatus) => {
   const bg = routeColors[routeCode] || routeColors.default;
+  const dot = crowdDotHex[crowdStatus] || crowdDotHex.MODERATE;
   return new L.DivIcon({
-    html: `<div style="background:${bg};color:white;padding:5px 10px;border-radius:999px;font-weight:bold;font-size:12px;box-shadow:0 2px 6px rgba(0,0,0,0.45);border:2px solid white;white-space:nowrap;">🚌 ${routeCode || 'Live'}</div>`,
+    html: `
+      <div style="position:relative;display:inline-flex;align-items:center;gap:5px;background:${bg};color:#ffffff;padding:5px 10px;border-radius:999px;font-weight:700;font-size:12px;font-family:'Plus Jakarta Sans',system-ui,sans-serif;box-shadow:0 4px 12px rgba(15,23,42,0.28);border:2px solid #ffffff;white-space:nowrap;">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6v6"/><path d="M15 6v6"/><path d="M2 12h19.6"/><path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/><circle cx="7" cy="18" r="2"/><path d="M9 18h5"/><circle cx="16" cy="18" r="2"/></svg>
+        <span>${routeCode || 'BUS'}</span>
+        <span style="width:8px;height:8px;border-radius:999px;background:${dot};border:1.5px solid #ffffff;display:inline-block;"></span>
+      </div>`,
     className: '',
-    iconSize: [70, 30],
-    iconAnchor: [35, 15],
+    iconSize: [74, 30],
+    iconAnchor: [37, 15],
   });
 };
 
@@ -74,6 +88,11 @@ function MapController({ focusTarget, isMapVisible }) {
 }
 
 export default function LiveMapPage() {
+  const [lang, setLang] = useState(() => {
+    return localStorage.getItem('lankatransit_lang') || 'en';
+  });
+  const t = translations[lang] || translations.en;
+
   const [trips, setTrips] = useState([]);
   const [routes, setRoutes] = useState([]);
   const [selectedRoute, setSelectedRoute] = useState('ALL');
@@ -91,7 +110,7 @@ export default function LiveMapPage() {
 
   const [activeTab, setActiveTab] = useState(() =>
     qrParams.route || qrParams.bus ? 'checkin' : 'radar'
-  ); // 'radar' | 'checkin'
+  );
   const [sheetExpanded, setSheetExpanded] = useState(false);
   const [focusTarget, setFocusTarget] = useState(null);
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
@@ -104,6 +123,11 @@ export default function LiveMapPage() {
   const alertedTripsRef = useRef(new Set());
   const stationsByRouteRef = useRef({});
   const { canInstall, isIosSafariHint, promptInstall } = usePwaInstall();
+
+  const toggleLanguage = (nextLang) => {
+    setLang(nextLang);
+    localStorage.setItem('lankatransit_lang', nextLang);
+  };
 
   const loadRouteGeometry = useCallback(async (routeId, routeCode) => {
     if (!routeId || stationsByRouteRef.current[routeId]) return;
@@ -126,7 +150,7 @@ export default function LiveMapPage() {
             );
           }
         } catch {
-          // Straight-line fallback between stations if OSRM is unreachable
+          // Straight-line fallback if OSRM is unreachable
         }
       }
 
@@ -287,7 +311,6 @@ export default function LiveMapPage() {
     };
   }, [fetchTripsData, handleTripBoarded, selectedStop]);
 
-  // Trigger browser notification when approaching bus is <= 3 min away
   useEffect(() => {
     if (!alertsEnabled || selectedStop === 'ALL') return;
 
@@ -295,11 +318,12 @@ export default function LiveMapPage() {
       const eta = trip.stopEta?.etaMinutes;
       if (eta !== undefined && eta <= 3 && !alertedTripsRef.current.has(trip.id)) {
         alertedTripsRef.current.add(trip.id);
-        const title = `Route ${trip.routes?.route_code || ''} approaching ${selectedStop}`;
+        const crowdLabel = t.crowd[trip.crowd_status]?.label || trip.crowd_status;
+        const title = `Route ${trip.routes?.route_code || ''} → ${selectedStop}`;
         const body =
           eta === 0
-            ? `${trip.vehicle_identifier} is arriving now (${trip.crowd_status})`
-            : `${trip.vehicle_identifier} is ${eta} min away (${trip.crowd_status})`;
+            ? `${trip.vehicle_identifier} • ${t.arrivingNow} (${crowdLabel})`
+            : `${trip.vehicle_identifier} • ${t.minutes(eta)} (${crowdLabel})`;
 
         if ('serviceWorker' in navigator) {
           const reg = await navigator.serviceWorker.getRegistration();
@@ -313,13 +337,10 @@ export default function LiveMapPage() {
         }
       }
     });
-  }, [alertsEnabled, selectedStop, trips]);
+  }, [alertsEnabled, selectedStop, t, trips]);
 
   const handleFindNearestStop = () => {
-    if (!('geolocation' in navigator)) {
-      setStatusNotice('Geolocation is unavailable on this browser.');
-      return;
-    }
+    if (!('geolocation' in navigator)) return;
 
     setLocatingStop(true);
     setStatusNotice('');
@@ -349,27 +370,20 @@ export default function LiveMapPage() {
           setSelectedStop(closest.name);
           fetchTripsData(closest.name);
           setFocusTarget({ lat: closest.lat, lng: closest.lng, zoom: 14 });
-          setStatusNotice(
-            `Nearest stop: ${closest.name} (${Math.round(minMeters)}m away)`
-          );
+          setStatusNotice(t.nearestFound(closest.name, Math.round(minMeters)));
           setTimeout(() => setStatusNotice(''), 5000);
-        } else {
-          setStatusNotice('No bus stops loaded yet. Please try again.');
         }
       },
       (err) => {
         setLocatingStop(false);
-        setStatusNotice(`Could not locate: ${err.message}`);
+        setStatusNotice(err.message);
       },
       { enableHighAccuracy: true, timeout: 10000 }
     );
   };
 
   const handleToggleAlerts = async () => {
-    if (!('Notification' in window)) {
-      setStatusNotice('Notifications are not supported in this browser.');
-      return;
-    }
+    if (!('Notification' in window)) return;
 
     if (alertsEnabled) {
       setAlertsEnabled(false);
@@ -385,10 +399,10 @@ export default function LiveMapPage() {
     if (permission === 'granted') {
       alertedTripsRef.current.clear();
       setAlertsEnabled(true);
-      setStatusNotice(`Arrival alerts ON for ${selectedStop}`);
+      setStatusNotice(t.alertsOn(selectedStop));
       setTimeout(() => setStatusNotice(''), 4000);
     } else {
-      setStatusNotice('Please allow notifications in browser settings.');
+      setStatusNotice(t.alertsPermission);
     }
   };
 
@@ -396,7 +410,7 @@ export default function LiveMapPage() {
     () =>
       selectedRoute === 'ALL'
         ? trips
-        : trips.filter((t) => t.routes?.route_code === selectedRoute),
+        : trips.filter((tItem) => tItem.routes?.route_code === selectedRoute),
     [selectedRoute, trips]
   );
 
@@ -408,17 +422,147 @@ export default function LiveMapPage() {
     [allStations, selectedRoute]
   );
 
+  const renderLanguageToggle = () => (
+    <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[11px] font-bold">
+      <button
+        type="button"
+        onClick={() => toggleLanguage('en')}
+        className={`px-2 py-0.5 rounded-md transition ${
+          lang === 'en' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'
+        }`}
+      >
+        EN
+      </button>
+      <button
+        type="button"
+        onClick={() => toggleLanguage('si')}
+        className={`px-2 py-0.5 rounded-md transition ${
+          lang === 'si' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'
+        }`}
+      >
+        සිං
+      </button>
+    </div>
+  );
+
+  const renderRouteChips = () => (
+    <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+      <button
+        type="button"
+        onClick={() => {
+          setSelectedRoute('ALL');
+          setSelectedStop('ALL');
+          fetchTripsData('ALL');
+        }}
+        className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition border ${
+          selectedRoute === 'ALL'
+            ? 'bg-slate-900 text-white border-slate-900'
+            : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
+        }`}
+      >
+        {t.allRoutes}
+      </button>
+      {routes.map((r) => {
+        const active = selectedRoute === r.route_code;
+        const color = routeColors[r.route_code] || routeColors.default;
+        return (
+          <button
+            key={r.id}
+            type="button"
+            onClick={() => {
+              setSelectedRoute(r.route_code);
+              setSelectedStop('ALL');
+              fetchTripsData('ALL');
+            }}
+            style={active ? { backgroundColor: color, borderColor: color } : undefined}
+            className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition border ${
+              active
+                ? 'text-white shadow-xs'
+                : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
+            }`}
+          >
+            {r.route_code}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const renderFilterControls = () => (
+    <div className="bg-white/95 backdrop-blur p-3 rounded-2xl border border-slate-200 shadow-sm flex flex-col gap-2.5">
+      {renderRouteChips()}
+
+      <div className="flex items-center gap-2">
+        <select
+          value={selectedStop}
+          onChange={(e) => {
+            const val = e.target.value;
+            setSelectedStop(val);
+            alertedTripsRef.current.clear();
+            fetchTripsData(val);
+          }}
+          className="flex-1 bg-slate-50 text-slate-900 text-xs font-semibold rounded-xl px-3 py-2.5 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+        >
+          <option value="ALL">{t.allStops}</option>
+          {filteredStationsDropdown.map((st) => (
+            <option key={st.id} value={st.name}>
+              {st.name} ({st.routes?.route_code})
+            </option>
+          ))}
+        </select>
+
+        <button
+          type="button"
+          onClick={handleFindNearestStop}
+          disabled={locatingStop}
+          title={t.nearestStop}
+          className="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5 shrink-0 transition"
+        >
+          <LocateFixed className={`w-3.5 h-3.5 ${locatingStop ? 'animate-spin' : ''}`} />
+          <span className="hidden sm:inline">
+            {locatingStop ? t.locating : t.nearestStop}
+          </span>
+        </button>
+
+        {selectedStop !== 'ALL' && (
+          <button
+            type="button"
+            onClick={handleToggleAlerts}
+            title={t.alertsOn(selectedStop)}
+            className={`p-2.5 rounded-xl border flex items-center justify-center transition ${
+              alertsEnabled
+                ? 'bg-emerald-600 border-emerald-600 text-white'
+                : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            {alertsEnabled ? <Bell className="w-4 h-4" /> : <BellOff className="w-4 h-4" />}
+          </button>
+        )}
+      </div>
+
+      {statusNotice && (
+        <p className="text-[11px] font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl">
+          {statusNotice}
+        </p>
+      )}
+    </div>
+  );
+
   const renderBusCards = () => {
     if (filteredTrips.length === 0) {
       return (
-        <div className="bg-slate-800/70 p-4 rounded-xl text-center text-sm text-slate-300 border border-slate-700">
-          තෝරාගත් මාර්ගයේ/හෝල්ට් එකේ දැනට බස් නොමැත.
+        <div className="bg-white p-5 rounded-2xl text-center border border-slate-200 flex flex-col gap-1.5">
+          <p className="text-sm font-semibold text-slate-800">{t.noBuses}</p>
+          <p className="text-xs text-slate-500">{t.noBusesSub}</p>
         </div>
       );
     }
 
     return filteredTrips.map((trip) => {
-      const badgeColor = routeColors[trip.routes?.route_code] || routeColors.default;
+      const routeCode = trip.routes?.route_code;
+      const badgeColor = routeColors[routeCode] || routeColors.default;
+      const crowdLabel = t.crowd[trip.crowd_status]?.label || trip.crowd_status;
+
       return (
         <button
           key={trip.id}
@@ -433,78 +577,82 @@ export default function LiveMapPage() {
               setSheetExpanded(false);
             }
           }}
-          className="w-full text-left bg-slate-800/80 hover:bg-slate-700/80 p-3.5 rounded-xl border border-slate-600/80 flex flex-col gap-2.5 transition"
+          className="w-full text-left bg-white hover:bg-slate-50/80 p-3.5 rounded-2xl border border-slate-200 shadow-xs flex flex-col gap-2.5 transition"
         >
           <div className="flex justify-between items-start gap-2">
-            <div>
+            <div className="flex items-start gap-2.5 min-w-0">
               <span
                 style={{ backgroundColor: badgeColor }}
-                className="text-[11px] font-bold px-2.5 py-0.5 rounded text-white"
+                className="text-xs font-extrabold px-2.5 py-1 rounded-lg text-white shrink-0 tracking-tight"
               >
-                Route {trip.routes?.route_code}
+                {routeCode}
               </span>
-              <h2 className="font-semibold text-sm mt-1.5 text-white">
-                {trip.vehicle_identifier}
-              </h2>
-              <p className="text-xs text-slate-300">{trip.routes?.name}</p>
+              <div className="min-w-0">
+                <h2 className="font-bold text-sm text-slate-900 truncate">
+                  {trip.vehicle_identifier}
+                </h2>
+                <p className="text-xs text-slate-500 truncate">{trip.routes?.name}</p>
+              </div>
             </div>
             <span
               className={`text-[11px] font-bold px-2.5 py-1 rounded-full border shrink-0 ${
-                crowdColors[trip.crowd_status] || crowdColors.MODERATE
+                crowdBadgeStyles[trip.crowd_status] || crowdBadgeStyles.MODERATE
               }`}
             >
-              {trip.crowd_status}
+              {crowdLabel}
             </span>
           </div>
 
           {trip.stopEta ? (
-            <div className="bg-emerald-950/60 p-2.5 rounded-lg border border-emerald-500/40 flex justify-between items-center">
+            <div className="bg-emerald-50/80 px-3 py-2 rounded-xl border border-emerald-200/80 flex justify-between items-center">
               <div>
-                <p className="text-[11px] text-emerald-300">
-                  Arriving at {trip.stopEta.stationName}
+                <p className="text-[11px] font-semibold text-emerald-800">
+                  {t.arrivingAt(trip.stopEta.stationName)}
                 </p>
-                <p className="text-xs text-slate-300">
+                <p className="text-xs text-emerald-700">
                   {trip.stopEta.stopsAway === 0
-                    ? 'Approaching your stop'
-                    : `${trip.stopEta.stopsAway} halts away`}
+                    ? t.approachingStop
+                    : t.stopsAway(trip.stopEta.stopsAway)}
                 </p>
               </div>
               <div className="text-right">
-                <span className="text-base font-bold text-emerald-400">
+                <span className="text-sm font-extrabold text-emerald-700">
                   {trip.stopEta.etaMinutes === 0
-                    ? 'Arriving'
-                    : `${trip.stopEta.etaMinutes} min`}
+                    ? t.arrivingNow
+                    : t.minutes(trip.stopEta.etaMinutes)}
                 </span>
-                <p className="text-[11px] text-slate-400">{trip.stopEta.distanceKm} km</p>
+                <p className="text-[11px] text-emerald-600">{trip.stopEta.distanceKm} km</p>
               </div>
             </div>
           ) : (
             trip.eta && (
-              <div className="bg-slate-900/80 p-2.5 rounded-lg border border-blue-500/40 flex justify-between items-center">
+              <div className="bg-slate-50 px-3 py-2 rounded-xl border border-slate-200/80 flex justify-between items-center">
                 <div>
-                  <p className="text-[11px] text-slate-400">Next Bus Halt</p>
-                  <p className="text-xs font-semibold text-blue-300">
+                  <p className="text-[11px] text-slate-500">{t.nextStop}</p>
+                  <p className="text-xs font-bold text-slate-800">
                     {trip.eta.nextStationName}
                   </p>
                 </div>
                 <div className="text-right">
-                  <span className="text-sm font-bold text-emerald-400">
+                  <span className="text-sm font-extrabold text-blue-700">
                     {trip.eta.etaMinutes === 0
-                      ? 'Arriving'
-                      : `${trip.eta.etaMinutes} min`}
+                      ? t.arrivingNow
+                      : t.minutes(trip.eta.etaMinutes)}
                   </span>
-                  <p className="text-[11px] text-slate-400">{trip.eta.distanceKm} km</p>
+                  <p className="text-[11px] text-slate-500">{trip.eta.distanceKm} km</p>
                 </div>
               </div>
             )
           )}
 
-          <div className="flex justify-between text-xs text-slate-300 pt-2 border-t border-slate-700">
-            <span>
-              Speed: <strong>{trip.current_speed_kmh} km/h</strong>
+          <div className="flex justify-between text-xs text-slate-500 pt-2 border-t border-slate-100">
+            <span className="flex items-center gap-1.5">
+              <Gauge className="w-3.5 h-3.5 text-slate-400" />
+              <strong className="text-slate-700">{trip.current_speed_kmh || 0} km/h</strong>
             </span>
-            <span>
-              Active Pings: <strong>{trip.active_commuters_count || 1}</strong>
+            <span className="flex items-center gap-1.5">
+              <Users className="w-3.5 h-3.5 text-slate-400" />
+              <span>{t.ridersSharing(trip.active_commuters_count || 1)}</span>
             </span>
           </div>
         </button>
@@ -512,154 +660,76 @@ export default function LiveMapPage() {
     });
   };
 
-  const renderFilterControls = () => (
-    <div className="bg-slate-900/90 p-3 rounded-xl border border-slate-700 flex flex-col gap-2.5">
-      <div>
-        <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-          🚌 Bus Route (මාර්ග අංකය)
-        </label>
-        <select
-          value={selectedRoute}
-          onChange={(e) => {
-            setSelectedRoute(e.target.value);
-            setSelectedStop('ALL');
-            fetchTripsData('ALL');
-          }}
-          className="w-full bg-slate-800 text-white text-sm rounded-lg p-2 border border-slate-600 focus:outline-none focus:border-blue-500"
-        >
-          <option value="ALL">All Routes</option>
-          {routes.map((r) => (
-            <option key={r.id} value={r.route_code}>
-              Route {r.route_code} — {r.name}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div>
-        <div className="flex items-center justify-between mb-1">
-          <label className="text-[11px] font-semibold text-blue-300">
-            📍 My Bus Stop (ඔබ සිටින හෝල්ට් එක)
-          </label>
-          <button
-            type="button"
-            onClick={handleFindNearestStop}
-            disabled={locatingStop}
-            className="text-[11px] text-emerald-300 hover:text-emerald-200 flex items-center gap-1 font-medium"
-          >
-            <LocateFixed className="w-3.5 h-3.5" />
-            {locatingStop ? 'Locating...' : 'Nearest Stop'}
-          </button>
-        </div>
-
-        <div className="flex gap-2">
-          <select
-            value={selectedStop}
-            onChange={(e) => {
-              const val = e.target.value;
-              setSelectedStop(val);
-              alertedTripsRef.current.clear();
-              fetchTripsData(val);
-            }}
-            className="flex-1 bg-slate-800 text-white text-sm rounded-lg p-2 border border-slate-600 focus:outline-none focus:border-blue-500"
-          >
-            <option value="ALL">Show All Halts</option>
-            {filteredStationsDropdown.map((st) => (
-              <option key={st.id} value={st.name}>
-                {st.name} ({st.routes?.route_code})
-              </option>
-            ))}
-          </select>
-
-          {selectedStop !== 'ALL' && (
-            <button
-              type="button"
-              onClick={handleToggleAlerts}
-              title={alertsEnabled ? 'Disable arrival alerts' : 'Notify when bus is <= 3 min away'}
-              className={`px-2.5 rounded-lg border flex items-center justify-center transition ${
-                alertsEnabled
-                  ? 'bg-emerald-600 border-emerald-400 text-white'
-                  : 'bg-slate-800 border-slate-600 text-slate-300 hover:text-white'
-              }`}
-            >
-              {alertsEnabled ? <Bell className="w-4 h-4" /> : <BellOff className="w-4 h-4" />}
-            </button>
-          )}
-        </div>
-      </div>
-
-      {statusNotice && (
-        <p className="text-[11px] text-emerald-300 bg-emerald-950/60 border border-emerald-500/40 px-2.5 py-1.5 rounded-lg">
-          {statusNotice}
-        </p>
-      )}
-    </div>
-  );
-
   return (
-    <div className="flex flex-col md:flex-row h-dvh w-screen overflow-hidden bg-slate-900 text-white">
-      {/* Mobile Top Header */}
-      <header className="md:hidden flex items-center justify-between px-4 py-2.5 bg-slate-950 border-b border-slate-800 shrink-0 z-20">
-        <div>
-          <h1 className="text-base font-bold text-blue-400 leading-tight">
-            LankaTransit Live
-          </h1>
-          <p className="text-[11px] text-slate-400">Colombo Multi-Route PWA</p>
+    <div className="flex flex-col md:flex-row h-dvh w-screen overflow-hidden bg-slate-50 text-slate-900">
+      {/* Mobile Header */}
+      <header className="md:hidden flex items-center justify-between px-4 py-2.5 bg-white border-b border-slate-200 shrink-0 z-20">
+        <div className="flex items-center gap-2">
+          <div className="w-7 h-7 rounded-lg bg-slate-900 text-white flex items-center justify-center">
+            <Bus className="w-4 h-4" />
+          </div>
+          <div>
+            <h1 className="text-sm font-extrabold text-slate-900 leading-none">
+              {t.brandName}
+            </h1>
+            <div className="flex items-center gap-1.5 mt-0.5">
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  isOnline && socketConnected ? 'bg-emerald-500' : 'bg-red-500'
+                }`}
+              />
+              <span className="text-[10px] font-medium text-slate-500">
+                {isOnline && socketConnected ? t.live : t.offline}
+              </span>
+            </div>
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
-          <span
-            className={`text-[10px] font-semibold px-2 py-0.5 rounded-full flex items-center gap-1 ${
-              isOnline && socketConnected
-                ? 'bg-emerald-950 text-emerald-300 border border-emerald-600/50'
-                : 'bg-red-950 text-red-300 border border-red-600/50'
-            }`}
-          >
-            {isOnline && socketConnected ? (
-              <>
-                <Wifi className="w-3 h-3" /> Live
-              </>
-            ) : (
-              <>
-                <WifiOff className="w-3 h-3" /> Offline
-              </>
-            )}
-          </span>
-
+          {renderLanguageToggle()}
           {canInstall && (
             <button
               type="button"
               onClick={promptInstall}
-              className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-2.5 py-1 rounded-lg flex items-center gap-1"
+              className="bg-slate-900 text-white text-[11px] font-bold px-2.5 py-1.5 rounded-lg flex items-center gap-1"
             >
-              <Download className="w-3.5 h-3.5" /> Install
+              <Download className="w-3 h-3" /> {t.install}
             </button>
           )}
         </div>
       </header>
 
       {/* Desktop Left Sidebar */}
-      <aside className="hidden md:flex w-96 bg-slate-800 p-5 border-r border-slate-700 flex-col gap-4 overflow-y-auto shrink-0">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <h1 className="text-xl font-bold text-blue-400">LankaTransit Live</h1>
-            <p className="text-xs text-slate-400">Colombo District • Multi-Route Radar</p>
+      <aside className="hidden md:flex w-[400px] bg-slate-50 p-5 border-r border-slate-200 flex-col gap-4 overflow-y-auto shrink-0">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-xs">
+              <Bus className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="text-lg font-extrabold text-slate-900 leading-tight">
+                {t.brandName}
+              </h1>
+              <div className="flex items-center gap-1.5">
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    isOnline && socketConnected ? 'bg-emerald-500' : 'bg-red-500'
+                  }`}
+                />
+                <span className="text-xs font-medium text-slate-500">
+                  {t.brandTagline} • {isOnline && socketConnected ? t.live : t.offline}
+                </span>
+              </div>
+            </div>
           </div>
+
           <div className="flex items-center gap-1.5">
-            <span
-              className={`text-[10px] font-semibold px-2 py-0.5 rounded-full flex items-center gap-1 ${
-                isOnline && socketConnected
-                  ? 'bg-emerald-950 text-emerald-300 border border-emerald-600/50'
-                  : 'bg-red-950 text-red-300 border border-red-600/50'
-              }`}
-            >
-              {isOnline && socketConnected ? 'Live' : 'Offline'}
-            </span>
+            {renderLanguageToggle()}
             <button
               type="button"
               onClick={() => fetchTripsData(selectedStop)}
-              title="Refresh trips"
-              className="p-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200"
+              title="Refresh"
+              className="p-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-600"
             >
               <RefreshCw className="w-3.5 h-3.5" />
             </button>
@@ -670,35 +740,35 @@ export default function LiveMapPage() {
           <button
             type="button"
             onClick={promptInstall}
-            className="w-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold py-2 px-3 rounded-xl flex items-center justify-center gap-2 transition"
+            className="w-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold py-2.5 px-3 rounded-xl flex items-center justify-center gap-2 transition"
           >
-            <Download className="w-4 h-4" /> Install LankaTransit App
+            <Download className="w-4 h-4" /> {t.installFull}
           </button>
         )}
 
-        {/* Desktop Mode Switcher */}
-        <div className="grid grid-cols-2 gap-1.5 bg-slate-900 p-1 rounded-xl border border-slate-700">
+        {/* Desktop Mode Tabs */}
+        <div className="grid grid-cols-2 gap-1 bg-slate-200/70 p-1 rounded-xl">
           <button
             type="button"
             onClick={() => setActiveTab('radar')}
-            className={`py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition ${
+            className={`py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
               activeTab === 'radar'
-                ? 'bg-blue-600 text-white'
-                : 'text-slate-300 hover:text-white'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <MapIcon className="w-3.5 h-3.5" /> Live Radar
+            <MapIcon className="w-3.5 h-3.5" /> {t.tabMap}
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('checkin')}
-            className={`py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition ${
+            className={`py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
               activeTab === 'checkin'
-                ? 'bg-blue-600 text-white'
-                : 'text-slate-300 hover:text-white'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <Radio className="w-3.5 h-3.5" /> Check-In & Vote
+            <Bus className="w-3.5 h-3.5" /> {t.tabOnboard}
           </button>
         </div>
 
@@ -709,6 +779,7 @@ export default function LiveMapPage() {
             initialRouteCode={qrParams.route}
             initialBusId={qrParams.bus}
             onTripBoarded={handleTripBoarded}
+            t={t}
           />
         ) : (
           <>
@@ -718,26 +789,21 @@ export default function LiveMapPage() {
         )}
       </aside>
 
-      {/* Main Content Area */}
+      {/* Main Map / Mobile Content */}
       <main className="relative flex-1 overflow-hidden">
-        {/* iOS Safari Add-to-Home-Screen Tip */}
         {isIosSafariHint && !iosHintDismissed && (
-          <div className="md:hidden absolute top-2 left-3 right-3 z-[1000] bg-slate-900/95 border border-blue-500/50 text-xs text-slate-200 px-3 py-2 rounded-xl flex items-center justify-between gap-2 shadow-lg">
-            <span>
-              Install app: tap <strong>Share</strong> then{' '}
-              <strong>Add to Home Screen</strong>.
-            </span>
+          <div className="md:hidden absolute top-2 left-3 right-3 z-[1000] bg-white border border-slate-200 text-xs text-slate-700 px-3 py-2 rounded-xl flex items-center justify-between gap-2 shadow-lg">
+            <span>{t.iosInstallHint}</span>
             <button
               type="button"
               onClick={() => setIosHintDismissed(true)}
-              className="text-slate-400 hover:text-white font-bold px-1"
+              className="text-slate-400 hover:text-slate-700 font-bold px-1"
             >
               ✕
             </button>
           </div>
         )}
 
-        {/* Map View (always shown on desktop; shown on mobile when radar tab active) */}
         <div
           className={`h-full w-full ${
             activeTab === 'checkin' ? 'hidden md:block' : 'block'
@@ -746,6 +812,7 @@ export default function LiveMapPage() {
           <MapContainer
             center={[6.865, 79.925]}
             zoom={11}
+            zoomControl={false}
             style={{ height: '100%', width: '100%' }}
           >
             <MapController
@@ -753,11 +820,10 @@ export default function LiveMapPage() {
               isMapVisible={activeTab === 'radar'}
             />
             <TileLayer
-              attribution="&copy; OpenStreetMap contributors"
-              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+              attribution="&copy; OpenStreetMap &copy; CARTO"
+              url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
             />
 
-            {/* Road-Aligned Multi-Route Polylines */}
             {Object.entries(stationsByRoute).map(([routeId, routeData]) => {
               if (selectedRoute !== 'ALL' && routeData.routeCode !== selectedRoute) {
                 return null;
@@ -768,8 +834,8 @@ export default function LiveMapPage() {
                   <Polyline
                     positions={routeData.roadGeometry}
                     color={lineColor}
-                    weight={5}
-                    opacity={0.85}
+                    weight={4.5}
+                    opacity={0.8}
                   />
                   {routeData.stations.map((st) => {
                     const isMyStop = st.name === selectedStop;
@@ -777,15 +843,16 @@ export default function LiveMapPage() {
                       <CircleMarker
                         key={st.id}
                         center={[st.lat, st.lng]}
-                        radius={isMyStop ? 10 : 5}
+                        radius={isMyStop ? 9 : 4.5}
                         pathOptions={{
-                          color: isMyStop ? '#10b981' : lineColor,
-                          fillColor: isMyStop ? '#34d399' : '#ffffff',
+                          color: isMyStop ? '#059669' : lineColor,
+                          fillColor: isMyStop ? '#10b981' : '#ffffff',
                           fillOpacity: 1,
+                          weight: isMyStop ? 3 : 2,
                         }}
                       >
                         <Popup>
-                          <div className="text-slate-900 font-semibold">
+                          <div className="text-slate-900 text-xs font-bold">
                             [{routeData.routeCode}] {st.sequence_order}. {st.name}
                           </div>
                         </Popup>
@@ -796,7 +863,6 @@ export default function LiveMapPage() {
               );
             })}
 
-            {/* Live Moving Buses */}
             {filteredTrips.map(
               (trip) =>
                 trip.current_lat &&
@@ -804,17 +870,19 @@ export default function LiveMapPage() {
                   <Marker
                     key={trip.id}
                     position={[trip.current_lat, trip.current_lng]}
-                    icon={createBusIcon(trip.routes?.route_code)}
+                    icon={createBusIcon(trip.routes?.route_code, trip.crowd_status)}
                   >
                     <Popup>
-                      <div className="text-slate-900">
-                        <strong>
-                          Route {trip.routes?.route_code} • {trip.vehicle_identifier}
+                      <div className="text-slate-900 text-xs flex flex-col gap-1">
+                        <strong className="text-sm">
+                          {trip.routes?.route_code} • {trip.vehicle_identifier}
                         </strong>
-                        <br />
-                        Speed: {trip.current_speed_kmh} km/h
-                        <br />
-                        Crowd: {trip.crowd_status}
+                        <span>
+                          {t.speedLabel}: {trip.current_speed_kmh || 0} km/h
+                        </span>
+                        <span>
+                          {t.crowd[trip.crowd_status]?.label || trip.crowd_status}
+                        </span>
                       </div>
                     </Popup>
                   </Marker>
@@ -822,46 +890,48 @@ export default function LiveMapPage() {
             )}
           </MapContainer>
 
-          {/* Mobile Floating Filters + Bottom Bus Sheet */}
+          {/* Mobile Floating Controls + Bottom Bus Sheet */}
           <div className="md:hidden pointer-events-none absolute inset-0 z-[500] flex flex-col justify-between p-3">
-            <div className="pointer-events-auto shadow-xl">
-              {renderFilterControls()}
-            </div>
+            <div className="pointer-events-auto">{renderFilterControls()}</div>
 
-            <div className="pointer-events-auto bg-slate-900/95 backdrop-blur border border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[52vh]">
+            <div className="pointer-events-auto bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden flex flex-col max-h-[54vh]">
               <button
                 type="button"
                 onClick={() => setSheetExpanded((prev) => !prev)}
-                className="w-full px-4 py-2.5 flex items-center justify-between border-b border-slate-800 text-xs font-semibold text-slate-200"
+                className="w-full px-4 pt-2 pb-2.5 flex flex-col items-center border-b border-slate-100"
               >
-                <span>
-                  {filteredTrips.length} Active{' '}
-                  {filteredTrips.length === 1 ? 'Bus' : 'Buses'}
-                  {selectedStop !== 'ALL' ? ` → ${selectedStop}` : ''}
-                </span>
-                <span className="flex items-center gap-1 text-blue-400">
-                  {sheetExpanded ? (
-                    <>
-                      Hide <ChevronDown className="w-4 h-4" />
-                    </>
-                  ) : (
-                    <>
-                      List <ChevronUp className="w-4 h-4" />
-                    </>
-                  )}
-                </span>
+                <span className="w-9 h-1 rounded-full bg-slate-300 mb-2" />
+                <div className="w-full flex items-center justify-between text-xs font-bold text-slate-800">
+                  <span>
+                    {t.activeBuses(filteredTrips.length)}
+                    {selectedStop !== 'ALL' ? ` • ${selectedStop}` : ''}
+                  </span>
+                  <span className="flex items-center gap-1 text-blue-700 font-semibold">
+                    {sheetExpanded ? (
+                      <>
+                        {t.hideList} <ChevronDown className="w-4 h-4" />
+                      </>
+                    ) : (
+                      <>
+                        {t.showList} <ChevronUp className="w-4 h-4" />
+                      </>
+                    )}
+                  </span>
+                </div>
               </button>
 
               {sheetExpanded ? (
-                <div className="p-3 overflow-y-auto flex flex-col gap-2.5">
+                <div className="p-3 bg-slate-50 overflow-y-auto flex flex-col gap-2.5">
                   {renderBusCards()}
                 </div>
               ) : (
                 filteredTrips.length > 0 && (
-                  <div className="p-2.5 flex gap-2.5 overflow-x-auto">
+                  <div className="p-2.5 flex gap-2.5 overflow-x-auto bg-slate-50/60">
                     {filteredTrips.map((trip) => {
-                      const badgeColor =
-                        routeColors[trip.routes?.route_code] || routeColors.default;
+                      const routeCode = trip.routes?.route_code;
+                      const badgeColor = routeColors[routeCode] || routeColors.default;
+                      const crowdLabel =
+                        t.crowd[trip.crowd_status]?.label || trip.crowd_status;
                       return (
                         <button
                           key={trip.id}
@@ -875,30 +945,37 @@ export default function LiveMapPage() {
                               });
                             }
                           }}
-                          className="min-w-[220px] text-left bg-slate-800 p-2.5 rounded-xl border border-slate-700 shrink-0 flex flex-col gap-1.5"
+                          className="min-w-[225px] text-left bg-white p-3 rounded-xl border border-slate-200 shadow-xs shrink-0 flex flex-col gap-1.5"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span
                               style={{ backgroundColor: badgeColor }}
-                              className="text-[10px] font-bold px-2 py-0.5 rounded text-white"
+                              className="text-[11px] font-extrabold px-2 py-0.5 rounded-md text-white"
                             >
-                              Route {trip.routes?.route_code}
+                              {routeCode}
                             </span>
                             <span
                               className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                                crowdColors[trip.crowd_status] || crowdColors.MODERATE
+                                crowdBadgeStyles[trip.crowd_status] ||
+                                crowdBadgeStyles.MODERATE
                               }`}
                             >
-                              {trip.crowd_status}
+                              {crowdLabel}
                             </span>
                           </div>
-                          <div className="text-xs font-semibold truncate">
+                          <div className="text-xs font-bold text-slate-900 truncate">
                             {trip.vehicle_identifier}
                           </div>
-                          <div className="text-[11px] text-emerald-400 font-semibold">
+                          <div className="text-[11px] text-emerald-700 font-semibold">
                             {trip.stopEta
-                              ? `${trip.stopEta.etaMinutes === 0 ? 'Arriving' : `${trip.stopEta.etaMinutes} min`} • ${trip.stopEta.stopsAway} stops`
-                              : `${trip.current_speed_kmh} km/h • ${trip.active_commuters_count || 1} pings`}
+                              ? `${
+                                  trip.stopEta.etaMinutes === 0
+                                    ? t.arrivingNow
+                                    : t.minutes(trip.stopEta.etaMinutes)
+                                } • ${t.stopsAway(trip.stopEta.stopsAway)}`
+                              : `${trip.current_speed_kmh || 0} km/h • ${t.ridersSharing(
+                                  trip.active_commuters_count || 1
+                                )}`}
                           </div>
                         </button>
                       );
@@ -910,41 +987,42 @@ export default function LiveMapPage() {
           </div>
         </div>
 
-        {/* Mobile Check-In & Vote Tab */}
+        {/* Mobile Onboard Tab */}
         {activeTab === 'checkin' && (
-          <div className="md:hidden h-full overflow-y-auto p-4 bg-slate-900">
+          <div className="md:hidden h-full overflow-y-auto p-4 bg-slate-50">
             <CommuterCheckInPanel
               trips={trips}
               routes={routes}
               initialRouteCode={qrParams.route}
               initialBusId={qrParams.bus}
               onTripBoarded={handleTripBoarded}
+              t={t}
             />
           </div>
         )}
       </main>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="md:hidden grid grid-cols-2 bg-slate-950 border-t border-slate-800 shrink-0 pb-[env(safe-area-inset-bottom)]">
+      <nav className="md:hidden grid grid-cols-2 bg-white border-t border-slate-200 shrink-0 pb-[env(safe-area-inset-bottom)]">
         <button
           type="button"
           onClick={() => setActiveTab('radar')}
-          className={`py-2.5 flex flex-col items-center justify-center gap-1 text-xs font-medium ${
-            activeTab === 'radar' ? 'text-blue-400' : 'text-slate-400'
+          className={`py-2.5 flex flex-col items-center justify-center gap-1 text-xs font-bold ${
+            activeTab === 'radar' ? 'text-blue-700' : 'text-slate-400'
           }`}
         >
           <MapIcon className="w-5 h-5" />
-          <span>Live Radar</span>
+          <span>{t.tabMap}</span>
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('checkin')}
-          className={`py-2.5 flex flex-col items-center justify-center gap-1 text-xs font-medium ${
-            activeTab === 'checkin' ? 'text-blue-400' : 'text-slate-400'
+          className={`py-2.5 flex flex-col items-center justify-center gap-1 text-xs font-bold ${
+            activeTab === 'checkin' ? 'text-blue-700' : 'text-slate-400'
           }`}
         >
-          <Radio className="w-5 h-5" />
-          <span>Check-In & Vote</span>
+          <Bus className="w-5 h-5" />
+          <span>{t.tabOnboard}</span>
         </button>
       </nav>
     </div>

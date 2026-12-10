@@ -1,13 +1,13 @@
 {
-  "name": "LankaTransit Live",
+  "name": "LankaTransit",
   "short_name": "LankaTransit",
-  "description": "Real-time crowdsourced bus radar, live ETA, and crowd density tracker for Sri Lanka.",
+  "description": "Live bus tracking, stop arrival times, and crowd levels for Sri Lanka commuters.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#0f172a",
-  "theme_color": "#1e3a8a",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f172a",
   "categories": ["navigation", "travel", "utilities"],
   "icons": [
     {
