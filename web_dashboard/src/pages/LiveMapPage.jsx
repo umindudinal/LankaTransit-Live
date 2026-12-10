@@ -446,7 +446,7 @@ export default function LiveMapPage() {
   );
 
   const renderRouteChips = () => (
-    <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
       <button
         type="button"
         onClick={() => {
@@ -489,7 +489,7 @@ export default function LiveMapPage() {
   );
 
   const renderFilterControls = () => (
-    <div className="bg-white/95 backdrop-blur p-3 rounded-2xl border border-slate-200 shadow-sm flex flex-col gap-2.5">
+    <div className="bg-white/95 backdrop-blur p-2.5 lg:p-3 rounded-2xl border border-slate-200 shadow-sm flex flex-col gap-2 lg:gap-2.5">
       {renderRouteChips()}
 
       <div className="flex items-center gap-2">
@@ -501,7 +501,7 @@ export default function LiveMapPage() {
             alertedTripsRef.current.clear();
             fetchTripsData(val);
           }}
-          className="flex-1 bg-slate-50 text-slate-900 text-xs font-semibold rounded-xl px-3 py-2.5 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+          className="flex-1 min-w-0 min-h-[42px] bg-slate-50 text-slate-900 text-base lg:text-xs font-semibold rounded-xl px-3 py-2 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
         >
           <option value="ALL">{t.allStops}</option>
           {filteredStationsDropdown.map((st) => (
@@ -516,9 +516,9 @@ export default function LiveMapPage() {
           onClick={handleFindNearestStop}
           disabled={locatingStop}
           title={t.nearestStop}
-          className="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5 shrink-0 transition"
+          className="min-h-[42px] px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-700 text-xs font-semibold flex items-center gap-1.5 shrink-0 transition"
         >
-          <LocateFixed className={`w-3.5 h-3.5 ${locatingStop ? 'animate-spin' : ''}`} />
+          <LocateFixed className={`w-4 h-4 ${locatingStop ? 'animate-spin' : ''}`} />
           <span className="hidden sm:inline">
             {locatingStop ? t.locating : t.nearestStop}
           </span>
@@ -529,7 +529,7 @@ export default function LiveMapPage() {
             type="button"
             onClick={handleToggleAlerts}
             title={t.alertsOn(selectedStop)}
-            className={`p-2.5 rounded-xl border flex items-center justify-center transition ${
+            className={`min-h-[42px] min-w-[42px] p-2 rounded-xl border flex items-center justify-center shrink-0 transition ${
               alertsEnabled
                 ? 'bg-emerald-600 border-emerald-600 text-white'
                 : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
@@ -661,9 +661,9 @@ export default function LiveMapPage() {
   };
 
   return (
-    <div className="flex flex-col md:flex-row h-dvh w-screen overflow-hidden bg-slate-50 text-slate-900">
+    <div className="flex flex-col lg:flex-row h-dvh w-full overflow-hidden bg-slate-50 text-slate-900">
       {/* Mobile Header */}
-      <header className="md:hidden flex items-center justify-between px-4 py-2.5 bg-white border-b border-slate-200 shrink-0 z-20">
+      <header className="lg:hidden flex items-center justify-between px-4 py-2.5 bg-white border-b border-slate-200 shrink-0 z-20">
         <div className="flex items-center gap-2">
           <div className="w-7 h-7 rounded-lg bg-slate-900 text-white flex items-center justify-center">
             <Bus className="w-4 h-4" />
@@ -700,7 +700,7 @@ export default function LiveMapPage() {
       </header>
 
       {/* Desktop Left Sidebar */}
-      <aside className="hidden md:flex w-[400px] bg-slate-50 p-5 border-r border-slate-200 flex-col gap-4 overflow-y-auto shrink-0">
+      <aside className="hidden lg:flex w-[400px] bg-slate-50 p-5 border-r border-slate-200 flex-col gap-4 overflow-y-auto shrink-0">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-xs">
@@ -792,7 +792,7 @@ export default function LiveMapPage() {
       {/* Main Map / Mobile Content */}
       <main className="relative flex-1 overflow-hidden">
         {isIosSafariHint && !iosHintDismissed && (
-          <div className="md:hidden absolute top-2 left-3 right-3 z-[1000] bg-white border border-slate-200 text-xs text-slate-700 px-3 py-2 rounded-xl flex items-center justify-between gap-2 shadow-lg">
+          <div className="lg:hidden absolute top-2 left-3 right-3 z-[1000] bg-white border border-slate-200 text-xs text-slate-700 px-3 py-2 rounded-xl flex items-center justify-between gap-2 shadow-lg">
             <span>{t.iosInstallHint}</span>
             <button
               type="button"
@@ -806,7 +806,7 @@ export default function LiveMapPage() {
 
         <div
           className={`h-full w-full ${
-            activeTab === 'checkin' ? 'hidden md:block' : 'block'
+            activeTab === 'checkin' ? 'hidden lg:block' : 'block'
           }`}
         >
           <MapContainer
@@ -820,8 +820,8 @@ export default function LiveMapPage() {
               isMapVisible={activeTab === 'radar'}
             />
             <TileLayer
-              attribution="&copy; OpenStreetMap &copy; CARTO"
-              url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
+              attribution="&copy; OpenStreetMap contributors"
+              url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
             />
 
             {Object.entries(stationsByRoute).map(([routeId, routeData]) => {
@@ -891,10 +891,10 @@ export default function LiveMapPage() {
           </MapContainer>
 
           {/* Mobile Floating Controls + Bottom Bus Sheet */}
-          <div className="md:hidden pointer-events-none absolute inset-0 z-[500] flex flex-col justify-between p-3">
+          <div className="lg:hidden pointer-events-none absolute inset-0 z-[500] flex flex-col justify-between p-2.5 sm:p-3">
             <div className="pointer-events-auto">{renderFilterControls()}</div>
 
-            <div className="pointer-events-auto bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden flex flex-col max-h-[54vh]">
+            <div className="pointer-events-auto bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden flex flex-col max-h-[48dvh]">
               <button
                 type="button"
                 onClick={() => setSheetExpanded((prev) => !prev)}
@@ -902,11 +902,11 @@ export default function LiveMapPage() {
               >
                 <span className="w-9 h-1 rounded-full bg-slate-300 mb-2" />
                 <div className="w-full flex items-center justify-between text-xs font-bold text-slate-800">
-                  <span>
+                  <span className="truncate pr-2">
                     {t.activeBuses(filteredTrips.length)}
                     {selectedStop !== 'ALL' ? ` • ${selectedStop}` : ''}
                   </span>
-                  <span className="flex items-center gap-1 text-blue-700 font-semibold">
+                  <span className="flex items-center gap-1 text-blue-700 font-semibold shrink-0">
                     {sheetExpanded ? (
                       <>
                         {t.hideList} <ChevronDown className="w-4 h-4" />
@@ -926,7 +926,7 @@ export default function LiveMapPage() {
                 </div>
               ) : (
                 filteredTrips.length > 0 && (
-                  <div className="p-2.5 flex gap-2.5 overflow-x-auto bg-slate-50/60">
+                  <div className="p-2.5 flex gap-2.5 overflow-x-auto no-scrollbar snap-x snap-mandatory bg-slate-50/60">
                     {filteredTrips.map((trip) => {
                       const routeCode = trip.routes?.route_code;
                       const badgeColor = routeColors[routeCode] || routeColors.default;
@@ -945,7 +945,7 @@ export default function LiveMapPage() {
                               });
                             }
                           }}
-                          className="min-w-[225px] text-left bg-white p-3 rounded-xl border border-slate-200 shadow-xs shrink-0 flex flex-col gap-1.5"
+                          className="min-w-[225px] snap-start text-left bg-white p-3 rounded-xl border border-slate-200 shadow-xs shrink-0 flex flex-col gap-1.5"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span
@@ -989,7 +989,7 @@ export default function LiveMapPage() {
 
         {/* Mobile Onboard Tab */}
         {activeTab === 'checkin' && (
-          <div className="md:hidden h-full overflow-y-auto p-4 bg-slate-50">
+          <div className="lg:hidden h-full overflow-y-auto p-4 pb-10 bg-slate-50">
             <CommuterCheckInPanel
               trips={trips}
               routes={routes}
@@ -1003,7 +1003,7 @@ export default function LiveMapPage() {
       </main>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="md:hidden grid grid-cols-2 bg-white border-t border-slate-200 shrink-0 pb-[env(safe-area-inset-bottom)]">
+      <nav className="lg:hidden grid grid-cols-2 bg-white border-t border-slate-200 shrink-0 pb-[env(safe-area-inset-bottom)]">
         <button
           type="button"
           onClick={() => setActiveTab('radar')}
