@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import axios from 'axios';
 import {
   Navigation,
   StopCircle,
@@ -7,7 +8,10 @@ import {
   Sun,
   AlertTriangle,
   Radio,
+  Sparkles,
+  ListFilter,
 } from 'lucide-react';
+import { API_BASE_URL } from '../config';
 import { socket } from '../services/socket';
 
 const CROWD_OPTIONS = [
@@ -41,11 +45,25 @@ const CROWD_OPTIONS = [
   },
 ];
 
-export default function CommuterCheckInPanel({ trips }) {
+export default function CommuterCheckInPanel({
+  trips,
+  routes = [],
+  initialRouteCode = '',
+  initialBusId = '',
+  onTripBoarded,
+}) {
+  const [boardMode, setBoardMode] = useState('smart'); // 'smart' | 'existing'
+  const [selectedRouteId, setSelectedRouteId] = useState('');
+  const [vehicleInput, setVehicleInput] = useState(initialBusId);
   const [selectedTripId, setSelectedTripId] = useState('');
+
+  const [isBoarding, setIsBoarding] = useState(false);
   const [isCheckedIn, setIsCheckedIn] = useState(false);
   const [wakeLockActive, setWakeLockActive] = useState(false);
-  const [gpsStatus, setGpsStatus] = useState('Select the bus you boarded to share live GPS');
+  const [gpsStatus, setGpsStatus] = useState(
+    'Pick your route and tap Board to auto-join or start a bus'
+  );
+  const [matchBanner, setMatchBanner] = useState('');
   const [lastCoords, setLastCoords] = useState(null);
   const [pingCount, setPingCount] = useState(0);
   const [selectedCrowd, setSelectedCrowd] = useState(null);
@@ -54,6 +72,15 @@ export default function CommuterCheckInPanel({ trips }) {
 
   const watchIdRef = useRef(null);
   const wakeLockRef = useRef(null);
+
+  const matchedRouteFromQuery = initialRouteCode
+    ? routes.find((r) => String(r.route_code) === String(initialRouteCode))?.id
+    : '';
+
+  const effectiveRouteId =
+    selectedRouteId && routes.some((r) => r.id === selectedRouteId)
+      ? selectedRouteId
+      : matchedRouteFromQuery || routes[0]?.id || '';
 
   const effectiveTripId =
     selectedTripId && trips.some((t) => t.id === selectedTripId)
@@ -80,7 +107,7 @@ export default function CommuterCheckInPanel({ trips }) {
       try {
         await wakeLockRef.current.release();
       } catch {
-        // Ignore release errors if already released
+        // Ignore if already released
       }
       wakeLockRef.current = null;
     }
@@ -120,29 +147,11 @@ export default function CommuterCheckInPanel({ trips }) {
     };
   }, []);
 
-  const handleToggleCheckIn = async () => {
-    setErrorMsg('');
-
-    if (isCheckedIn) {
-      await stopSharing();
-      return;
-    }
-
-    if (!effectiveTripId) {
-      setErrorMsg('No active bus trips available to check in.');
-      return;
-    }
-
-    if (!('geolocation' in navigator)) {
-      setErrorMsg('Geolocation is not supported by your browser.');
-      return;
-    }
-
-    socket.emit('checkin_trip', effectiveTripId);
+  const startLiveGpsWatch = async (tripId) => {
+    socket.emit('checkin_trip', tripId);
     await acquireWakeLock();
-    setPingCount(0);
     setIsCheckedIn(true);
-    setGpsStatus('Acquiring GPS signal...');
+    setGpsStatus('Live telemetry active');
 
     watchIdRef.current = navigator.geolocation.watchPosition(
       (position) => {
@@ -151,7 +160,7 @@ export default function CommuterCheckInPanel({ trips }) {
           speed !== null && speed > 0 ? Math.round(speed * 3.6 * 10) / 10 : 0;
 
         socket.emit('send_ping', {
-          tripId: effectiveTripId,
+          tripId,
           lat: latitude,
           lng: longitude,
           speed: speedKmh,
@@ -159,7 +168,6 @@ export default function CommuterCheckInPanel({ trips }) {
 
         setLastCoords({ lat: latitude, lng: longitude, speed: speedKmh });
         setPingCount((c) => c + 1);
-        setGpsStatus('Live telemetry active');
       },
       (err) => {
         setErrorMsg(`GPS Error: ${err.message}`);
@@ -173,9 +181,111 @@ export default function CommuterCheckInPanel({ trips }) {
     );
   };
 
+  const handleSmartBoard = () => {
+    setErrorMsg('');
+    setMatchBanner('');
+
+    if (!effectiveRouteId) {
+      setErrorMsg('Please select a route first.');
+      return;
+    }
+
+    if (!('geolocation' in navigator)) {
+      setErrorMsg('Geolocation is not supported by your browser.');
+      return;
+    }
+
+    setIsBoarding(true);
+    setGpsStatus('Finding nearby bus on your route...');
+
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const { latitude, longitude, speed } = pos.coords;
+        const speedKmh =
+          speed !== null && speed > 0 ? Math.round(speed * 3.6 * 10) / 10 : 0;
+
+        try {
+          const res = await axios.post(`${API_BASE_URL}/api/trips/board`, {
+            routeId: effectiveRouteId,
+            lat: latitude,
+            lng: longitude,
+            vehicleIdentifier: vehicleInput.trim() || undefined,
+            speed: speedKmh,
+          });
+
+          const { trip, matchedBy, distanceMeters } = res.data;
+          onTripBoarded?.(trip);
+          setSelectedTripId(trip.id);
+
+          if (matchedBy === 'vehicle_identifier') {
+            setMatchBanner(`Joined bus ${trip.vehicle_identifier}`);
+          } else if (matchedBy === 'proximity') {
+            setMatchBanner(
+              `Matched nearby bus ${trip.vehicle_identifier} (${distanceMeters}m away)`
+            );
+          } else {
+            setMatchBanner(`Started new live bus: ${trip.vehicle_identifier}`);
+          }
+
+          setPingCount(1);
+          setLastCoords({ lat: latitude, lng: longitude, speed: speedKmh });
+          socket.emit('checkin_trip', trip.id);
+          socket.emit('send_ping', {
+            tripId: trip.id,
+            lat: latitude,
+            lng: longitude,
+            speed: speedKmh,
+          });
+
+          await startLiveGpsWatch(trip.id);
+        } catch (err) {
+          setErrorMsg(err.response?.data?.error || `Boarding failed: ${err.message}`);
+          setGpsStatus('Could not board bus.');
+        } finally {
+          setIsBoarding(false);
+        }
+      },
+      (err) => {
+        setIsBoarding(false);
+        setErrorMsg(`GPS Error: ${err.message}`);
+        setGpsStatus('Location access needed to detect your bus.');
+      },
+      { enableHighAccuracy: true, timeout: 12000 }
+    );
+  };
+
+  const handleToggleCheckIn = async () => {
+    setErrorMsg('');
+    setMatchBanner('');
+
+    if (isCheckedIn) {
+      await stopSharing();
+      return;
+    }
+
+    if (boardMode === 'smart') {
+      handleSmartBoard();
+      return;
+    }
+
+    if (!effectiveTripId) {
+      setErrorMsg('No active bus trips available to check in.');
+      return;
+    }
+
+    if (!('geolocation' in navigator)) {
+      setErrorMsg('Geolocation is not supported by your browser.');
+      return;
+    }
+
+    setPingCount(0);
+    setGpsStatus('Acquiring GPS signal...');
+    await startLiveGpsWatch(effectiveTripId);
+  };
+
   const handleVoteCrowd = (crowdLevel) => {
     if (!effectiveTripId) {
-      setErrorMsg('Please select an active bus first.');
+      setErrorMsg('Board or select a bus first before voting.');
       return;
     }
     setErrorMsg('');
@@ -187,34 +297,104 @@ export default function CommuterCheckInPanel({ trips }) {
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Trip Selector */}
-      <div className="bg-slate-900/80 p-3.5 rounded-xl border border-slate-700 flex flex-col gap-2">
-        <label className="text-xs font-semibold text-slate-300">
-          🚌 Select Your Bus / Trip (ඔබ නැගි බස් රථය)
-        </label>
-        <select
-          value={effectiveTripId}
-          disabled={isCheckedIn || trips.length === 0}
-          onChange={(e) => setSelectedTripId(e.target.value)}
-          className="w-full bg-slate-800 text-white text-sm rounded-lg p-2.5 border border-slate-600 focus:outline-none focus:border-blue-500 disabled:opacity-60"
+      {/* Mode Selector */}
+      <div className="grid grid-cols-2 gap-1.5 bg-slate-900 p-1 rounded-xl border border-slate-700">
+        <button
+          type="button"
+          disabled={isCheckedIn || isBoarding}
+          onClick={() => setBoardMode('smart')}
+          className={`py-2 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition disabled:opacity-60 ${
+            boardMode === 'smart'
+              ? 'bg-emerald-600 text-white'
+              : 'text-slate-300 hover:text-white'
+          }`}
         >
-          {trips.length === 0 ? (
-            <option value="">No active trips currently</option>
-          ) : (
-            trips.map((trip) => (
-              <option key={trip.id} value={trip.id}>
-                Route {trip.routes?.route_code} — {trip.vehicle_identifier}
-              </option>
-            ))
-          )}
-        </select>
+          <Sparkles className="w-3.5 h-3.5" /> Smart Board
+        </button>
+        <button
+          type="button"
+          disabled={isCheckedIn || isBoarding}
+          onClick={() => setBoardMode('existing')}
+          className={`py-2 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition disabled:opacity-60 ${
+            boardMode === 'existing'
+              ? 'bg-blue-600 text-white'
+              : 'text-slate-300 hover:text-white'
+          }`}
+        >
+          <ListFilter className="w-3.5 h-3.5" /> Listed Buses ({trips.length})
+        </button>
       </div>
+
+      {/* Boarding Form */}
+      {boardMode === 'smart' ? (
+        <div className="bg-slate-900/80 p-3.5 rounded-xl border border-slate-700 flex flex-col gap-3">
+          <div>
+            <label className="block text-xs font-semibold text-slate-300 mb-1">
+              🚌 Bus Route (ඔබ නැගි මාර්ගය)
+            </label>
+            <select
+              value={effectiveRouteId}
+              disabled={isCheckedIn || isBoarding || routes.length === 0}
+              onChange={(e) => setSelectedRouteId(e.target.value)}
+              className="w-full bg-slate-800 text-white text-sm rounded-lg p-2.5 border border-slate-600 focus:outline-none focus:border-emerald-500 disabled:opacity-60"
+            >
+              {routes.length === 0 ? (
+                <option value="">Loading routes...</option>
+              ) : (
+                routes.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    Route {r.route_code} — {r.name}
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-300 mb-1">
+              🪪 Bus Number / Plate (Optional — තිබේ නම්)
+            </label>
+            <input
+              type="text"
+              value={vehicleInput}
+              disabled={isCheckedIn || isBoarding}
+              onChange={(e) => setVehicleInput(e.target.value)}
+              placeholder="e.g. WP NB-4521 (auto-generated if empty)"
+              className="w-full bg-slate-800 text-white text-sm rounded-lg p-2.5 border border-slate-600 focus:outline-none focus:border-emerald-500 placeholder:text-slate-500 disabled:opacity-60"
+            />
+          </div>
+        </div>
+      ) : (
+        <div className="bg-slate-900/80 p-3.5 rounded-xl border border-slate-700 flex flex-col gap-2">
+          <label className="text-xs font-semibold text-slate-300">
+            🚌 Select Active Bus (දැනට ධාවනය වන බස්)
+          </label>
+          <select
+            value={effectiveTripId}
+            disabled={isCheckedIn || trips.length === 0}
+            onChange={(e) => setSelectedTripId(e.target.value)}
+            className="w-full bg-slate-800 text-white text-sm rounded-lg p-2.5 border border-slate-600 focus:outline-none focus:border-blue-500 disabled:opacity-60"
+          >
+            {trips.length === 0 ? (
+              <option value="">No active buses — use Smart Board to start one!</option>
+            ) : (
+              trips.map((trip) => (
+                <option key={trip.id} value={trip.id}>
+                  Route {trip.routes?.route_code} — {trip.vehicle_identifier}
+                </option>
+              ))
+            )}
+          </select>
+        </div>
+      )}
 
       {/* Live GPS Check-in Card */}
       <div className="bg-slate-900/80 p-4 rounded-xl border border-slate-700 flex flex-col gap-3">
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold text-blue-300 flex items-center gap-1.5">
-            <Radio className={`w-4 h-4 ${isCheckedIn ? 'text-emerald-400 animate-pulse' : ''}`} />
+            <Radio
+              className={`w-4 h-4 ${isCheckedIn ? 'text-emerald-400 animate-pulse' : ''}`}
+            />
             Live GPS Sharing
           </span>
           {wakeLockActive && (
@@ -227,11 +407,16 @@ export default function CommuterCheckInPanel({ trips }) {
         <button
           type="button"
           onClick={handleToggleCheckIn}
-          disabled={trips.length === 0}
+          disabled={
+            isBoarding ||
+            (boardMode === 'smart' ? routes.length === 0 : trips.length === 0)
+          }
           className={`w-full py-3.5 px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition shadow-lg disabled:opacity-50 ${
             isCheckedIn
               ? 'bg-red-600 hover:bg-red-700 text-white'
-              : 'bg-blue-600 hover:bg-blue-700 text-white'
+              : boardMode === 'smart'
+                ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                : 'bg-blue-600 hover:bg-blue-700 text-white'
           }`}
         >
           {isCheckedIn ? (
@@ -239,13 +424,27 @@ export default function CommuterCheckInPanel({ trips }) {
               <StopCircle className="w-5 h-5" />
               Stop Sharing (Check Out)
             </>
+          ) : isBoarding ? (
+            <>
+              <Navigation className="w-5 h-5 animate-spin" />
+              Detecting Nearby Bus...
+            </>
           ) : (
             <>
               <Navigation className="w-5 h-5" />
-              Board & Share Live GPS
+              {boardMode === 'smart'
+                ? 'Detect Bus & Share Live GPS'
+                : 'Board & Share Live GPS'}
             </>
           )}
         </button>
+
+        {matchBanner && (
+          <div className="text-xs text-emerald-300 bg-emerald-950/60 border border-emerald-500/40 px-3 py-2 rounded-lg flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{matchBanner}</span>
+          </div>
+        )}
 
         <p className="text-xs text-slate-300 text-center">{gpsStatus}</p>
 
@@ -269,7 +468,7 @@ export default function CommuterCheckInPanel({ trips }) {
         )}
 
         <p className="text-[11px] text-slate-400 leading-relaxed">
-          Tip: Keep this tab open while riding so browser GPS updates continue smoothly.
+          Auto-matches buses within 250m so riders on the same bus share one live tracker.
         </p>
       </div>
 
@@ -282,14 +481,15 @@ export default function CommuterCheckInPanel({ trips }) {
 
       {/* Crowd Voting */}
       <div className="bg-slate-900/80 p-4 rounded-xl border border-slate-700 flex flex-col gap-3">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
             <Users className="w-4 h-4 text-blue-400" />
-            How crowded is it inside? (තදබදය කොහොමද?)
+            How crowded is it inside?
           </span>
-          {activeTrip?.crowd_status && (
-            <span className="text-[11px] text-slate-400">
-              Current: <strong className="text-white">{activeTrip.crowd_status}</strong>
+          {activeTrip && (
+            <span className="text-[11px] text-slate-400 truncate">
+              <strong className="text-white">{activeTrip.vehicle_identifier}</strong> (
+              {activeTrip.crowd_status})
             </span>
           )}
         </div>

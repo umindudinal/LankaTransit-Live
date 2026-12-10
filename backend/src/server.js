@@ -7,6 +7,7 @@ require('dotenv').config();
 const supabase = require('./config/supabase');
 const transitHandler = require('./sockets/transitHandler');
 const { getApproachingBusesForStop } = require('./services/etaCalculator');
+const { findOrCreateTrip, startTripCleanupJob } = require('./services/tripManager');
 
 const app = express();
 app.use(cors());
@@ -22,6 +23,36 @@ const io = new Server(server, {
 
 // Socket.io handlers initialize කරන්න
 transitHandler(io);
+startTripCleanupJob(io);
+
+// Commuter කෙනෙක් bus එකට නැග්ගම nearby trip එකට auto-match කිරීම හෝ අලුත් trip එකක් start කිරීම
+app.post('/api/trips/board', async (req, res) => {
+  try {
+    const { routeId, lat, lng, vehicleIdentifier, speed } = req.body || {};
+
+    if (!routeId || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return res.status(400).json({
+        error: 'routeId, numeric lat, and numeric lng are required.',
+      });
+    }
+
+    const result = await findOrCreateTrip({
+      routeId,
+      lat,
+      lng,
+      vehicleIdentifier,
+      speed,
+    });
+
+    if (result.created && result.trip) {
+      io.emit('trip_started', result.trip);
+    }
+
+    res.status(result.created ? 201 : 200).json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
 
 // Active trips list එක ගන්න REST endpoint එක
 app.get('/api/trips', async (req, res) => {

@@ -1,0 +1,195 @@
+const geolib = require('geolib');
+const supabase = require('../config/supabase');
+const { getStationsForRoute } = require('./etaCalculator');
+
+const PROXIMITY_RADIUS_METERS = 250;
+const STALE_TRIP_MS = 10 * 60 * 1000; // 10 minutes without pings
+const TERMINAL_STATION_RADIUS_METERS = 200;
+const TERMINAL_DWELL_MS = 2 * 60 * 1000; // 2 minutes stopped at final stop
+
+function normalizeVehicleId(value) {
+  if (!value || typeof value !== 'string') return '';
+  return value.trim().toUpperCase().replace(/\s+/g, ' ');
+}
+
+/**
+ * Matches a commuter onto an existing nearby/matching active trip on the route,
+ * or creates a new active_trips row if none exists nearby.
+ */
+async function findOrCreateTrip({ routeId, lat, lng, vehicleIdentifier, speed = 0 }) {
+  const { data: activeTrips, error: fetchError } = await supabase
+    .from('active_trips')
+    .select('*, routes(route_code, name, transit_type, origin, destination)')
+    .eq('route_id', routeId)
+    .eq('status', 'ACTIVE');
+
+  if (fetchError) {
+    throw new Error(fetchError.message);
+  }
+
+  const normalizedInput = normalizeVehicleId(vehicleIdentifier);
+  const tripsList = activeTrips || [];
+
+  // 1. Exact vehicle identifier match (e.g. from QR sticker or plate input)
+  if (normalizedInput) {
+    const exactMatch = tripsList.find(
+      (t) => normalizeVehicleId(t.vehicle_identifier) === normalizedInput
+    );
+    if (exactMatch) {
+      return {
+        trip: exactMatch,
+        matchedBy: 'vehicle_identifier',
+        created: false,
+      };
+    }
+  }
+
+  // 2. Spatial proximity match (prevent duplicate buses for riders in the same vehicle)
+  const now = Date.now();
+  let closestTrip = null;
+  let minDistance = Infinity;
+
+  for (const trip of tripsList) {
+    if (trip.current_lat == null || trip.current_lng == null) continue;
+
+    const lastUpdatedMs = trip.last_updated ? new Date(trip.last_updated).getTime() : now;
+    if (now - lastUpdatedMs > STALE_TRIP_MS) continue;
+
+    const distance = geolib.getDistance(
+      { latitude: lat, longitude: lng },
+      { latitude: trip.current_lat, longitude: trip.current_lng }
+    );
+
+    if (distance <= PROXIMITY_RADIUS_METERS && distance < minDistance) {
+      minDistance = distance;
+      closestTrip = trip;
+    }
+  }
+
+  if (closestTrip) {
+    return {
+      trip: closestTrip,
+      matchedBy: 'proximity',
+      distanceMeters: minDistance,
+      created: false,
+    };
+  }
+
+  // 3. No match found -> dynamically start a new live bus trip on this route
+  const { data: routeInfo } = await supabase
+    .from('routes')
+    .select('route_code')
+    .eq('id', routeId)
+    .single();
+
+  const routeCode = routeInfo?.route_code || 'BUS';
+  const generatedIdentifier =
+    normalizedInput || `Bus #${tripsList.length + 1} (${routeCode})`;
+
+  const { data: createdTrip, error: insertError } = await supabase
+    .from('active_trips')
+    .insert({
+      route_id: routeId,
+      vehicle_identifier: generatedIdentifier,
+      status: 'ACTIVE',
+      current_lat: lat,
+      current_lng: lng,
+      current_speed_kmh: Math.round((speed || 0) * 10) / 10,
+      active_commuters_count: 1,
+      crowd_status: 'MODERATE',
+      last_updated: new Date().toISOString(),
+    })
+    .select('*, routes(route_code, name, transit_type, origin, destination)')
+    .single();
+
+  if (insertError) {
+    throw new Error(insertError.message);
+  }
+
+  return {
+    trip: createdTrip,
+    matchedBy: 'created',
+    created: true,
+  };
+}
+
+/**
+ * Expires stale trips (no recent pings) or trips parked at the final terminal.
+ */
+async function cleanupStaleTrips(io) {
+  const { data: activeTrips, error } = await supabase
+    .from('active_trips')
+    .select('id, route_id, current_lat, current_lng, current_speed_kmh, last_updated')
+    .eq('status', 'ACTIVE');
+
+  if (error || !activeTrips || activeTrips.length === 0) return [];
+
+  const now = Date.now();
+  const expiredIds = [];
+
+  for (const trip of activeTrips) {
+    if (!trip.last_updated) continue;
+    const inactiveMs = now - new Date(trip.last_updated).getTime();
+
+    if (inactiveMs >= STALE_TRIP_MS) {
+      expiredIds.push(trip.id);
+      continue;
+    }
+
+    if (
+      inactiveMs >= TERMINAL_DWELL_MS &&
+      trip.current_lat != null &&
+      trip.current_lng != null &&
+      (trip.current_speed_kmh || 0) < 5
+    ) {
+      const stations = await getStationsForRoute(trip.route_id);
+
+      if (stations.length >= 2) {
+        const terminal = stations[stations.length - 1];
+        const distToTerminal = geolib.getDistance(
+          { latitude: trip.current_lat, longitude: trip.current_lng },
+          { latitude: terminal.lat, longitude: terminal.lng }
+        );
+        if (distToTerminal <= TERMINAL_STATION_RADIUS_METERS) {
+          expiredIds.push(trip.id);
+        }
+      }
+    }
+  }
+
+  if (expiredIds.length > 0) {
+    const { error: updateError } = await supabase
+      .from('active_trips')
+      .update({ status: 'COMPLETED' })
+      .in('id', expiredIds);
+
+    if (!updateError && io) {
+      io.emit('trip_ended', { tripIds: expiredIds });
+      console.log(`🧹 Expired ${expiredIds.length} stale/completed trip(s)`);
+    }
+  }
+
+  return expiredIds;
+}
+
+function startTripCleanupJob(io, intervalMs = 60 * 1000) {
+  const timer = setInterval(() => {
+    cleanupStaleTrips(io).catch((err) => {
+      console.error('Trip cleanup error:', err.message);
+    });
+  }, intervalMs);
+
+  if (typeof timer.unref === 'function') {
+    timer.unref();
+  }
+  return timer;
+}
+
+module.exports = {
+  PROXIMITY_RADIUS_METERS,
+  STALE_TRIP_MS,
+  normalizeVehicleId,
+  findOrCreateTrip,
+  cleanupStaleTrips,
+  startTripCleanupJob,
+};

@@ -161,4 +161,4 @@ async function getApproachingBusesForStop(stationName) {
   return approachingBuses.sort((a, b) => a.stopEta.etaMinutes - b.stopEta.etaMinutes);
 }
 
-module.exports = { calculateNextStationETA, getApproachingBusesForStop };
+module.exports = { getStationsForRoute, calculateNextStationETA, getApproachingBusesForStop };

@@ -81,7 +81,17 @@ export default function LiveMapPage() {
   const [selectedStop, setSelectedStop] = useState('ALL');
   const [stationsByRoute, setStationsByRoute] = useState({});
 
-  const [activeTab, setActiveTab] = useState('radar'); // 'radar' | 'checkin'
+  const [qrParams] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return {
+      route: params.get('route') || '',
+      bus: params.get('bus') || '',
+    };
+  });
+
+  const [activeTab, setActiveTab] = useState(() =>
+    qrParams.route || qrParams.bus ? 'checkin' : 'radar'
+  ); // 'radar' | 'checkin'
   const [sheetExpanded, setSheetExpanded] = useState(false);
   const [focusTarget, setFocusTarget] = useState(null);
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
@@ -133,8 +143,21 @@ export default function LiveMapPage() {
     }
   }, []);
 
+  const syncTripsFromData = useCallback(
+    (data) => {
+      setTrips(data);
+      for (const trip of data) {
+        socket.emit('watch_trip', trip.id);
+        if (trip.route_id) {
+          loadRouteGeometry(trip.route_id, trip.routes?.route_code);
+        }
+      }
+    },
+    [loadRouteGeometry]
+  );
+
   const fetchTripsData = useCallback(
-    async (stopName = selectedStop) => {
+    async (stopName = 'ALL') => {
       try {
         const url =
           stopName === 'ALL'
@@ -142,31 +165,37 @@ export default function LiveMapPage() {
             : `${API_BASE_URL}/api/stops/${encodeURIComponent(stopName)}/approaching`;
 
         const res = await axios.get(url);
-        setTrips(res.data);
-
-        for (const trip of res.data) {
-          socket.emit('watch_trip', trip.id);
-          if (trip.route_id) {
-            loadRouteGeometry(trip.route_id, trip.routes?.route_code);
-          }
-        }
+        syncTripsFromData(res.data);
       } catch (err) {
         console.error('Failed to fetch trips:', err);
       }
     },
-    [loadRouteGeometry, selectedStop]
+    [syncTripsFromData]
   );
 
   useEffect(() => {
+    let active = true;
+
     axios.get(`${API_BASE_URL}/api/routes`).then((res) => {
+      if (!active) return;
       setRoutes(res.data);
       res.data.forEach((r) => loadRouteGeometry(r.id, r.route_code));
     });
-    axios
-      .get(`${API_BASE_URL}/api/stations`)
-      .then((res) => setAllStations(res.data));
-    fetchTripsData('ALL');
-  }, [fetchTripsData, loadRouteGeometry]);
+
+    axios.get(`${API_BASE_URL}/api/stations`).then((res) => {
+      if (!active) return;
+      setAllStations(res.data);
+    });
+
+    axios.get(`${API_BASE_URL}/api/trips`).then((res) => {
+      if (!active) return;
+      syncTripsFromData(res.data);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [loadRouteGeometry, syncTripsFromData]);
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -186,6 +215,20 @@ export default function LiveMapPage() {
       socket.off('disconnect', handleSocketDisconnect);
     };
   }, []);
+
+  const handleTripBoarded = useCallback(
+    (trip) => {
+      if (!trip?.id) return;
+      socket.emit('watch_trip', trip.id);
+      if (trip.route_id) {
+        loadRouteGeometry(trip.route_id, trip.routes?.route_code);
+      }
+      setTrips((prev) =>
+        prev.some((t) => t.id === trip.id) ? prev : [trip, ...prev]
+      );
+    },
+    [loadRouteGeometry]
+  );
 
   useEffect(() => {
     const handleTelemetryUpdate = (payload) => {
@@ -221,14 +264,28 @@ export default function LiveMapPage() {
       );
     };
 
+    const handleTripStarted = (newTrip) => {
+      handleTripBoarded(newTrip);
+    };
+
+    const handleTripEnded = ({ tripIds }) => {
+      if (!Array.isArray(tripIds) || tripIds.length === 0) return;
+      const endedSet = new Set(tripIds);
+      setTrips((prev) => prev.filter((t) => !endedSet.has(t.id)));
+    };
+
     socket.on('telemetry_update', handleTelemetryUpdate);
     socket.on('crowd_update', handleCrowdUpdate);
+    socket.on('trip_started', handleTripStarted);
+    socket.on('trip_ended', handleTripEnded);
 
     return () => {
       socket.off('telemetry_update', handleTelemetryUpdate);
       socket.off('crowd_update', handleCrowdUpdate);
+      socket.off('trip_started', handleTripStarted);
+      socket.off('trip_ended', handleTripEnded);
     };
-  }, [fetchTripsData, selectedStop]);
+  }, [fetchTripsData, handleTripBoarded, selectedStop]);
 
   // Trigger browser notification when approaching bus is <= 3 min away
   useEffect(() => {
@@ -646,7 +703,13 @@ export default function LiveMapPage() {
         </div>
 
         {activeTab === 'checkin' ? (
-          <CommuterCheckInPanel trips={trips} />
+          <CommuterCheckInPanel
+            trips={trips}
+            routes={routes}
+            initialRouteCode={qrParams.route}
+            initialBusId={qrParams.bus}
+            onTripBoarded={handleTripBoarded}
+          />
         ) : (
           <>
             {renderFilterControls()}
@@ -850,7 +913,13 @@ export default function LiveMapPage() {
         {/* Mobile Check-In & Vote Tab */}
         {activeTab === 'checkin' && (
           <div className="md:hidden h-full overflow-y-auto p-4 bg-slate-900">
-            <CommuterCheckInPanel trips={trips} />
+            <CommuterCheckInPanel
+              trips={trips}
+              routes={routes}
+              initialRouteCode={qrParams.route}
+              initialBusId={qrParams.bus}
+              onTripBoarded={handleTripBoarded}
+            />
           </div>
         )}
       </main>
