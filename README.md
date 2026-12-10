@@ -22,7 +22,6 @@
 ```mermaid
 flowchart LR
     PWA["Web PWA (React + Vite + Leaflet)"] <-->|"REST & Socket.IO"| API["Telemetry Server (Node.js + Express 5)"]
-    MOB["Companion App (Flutter)"] <-->|"REST & Socket.IO"| API
     API -->|"PostGIS Queries & Telemetry"| DB[("Supabase / PostgreSQL + PostGIS")]
     PWA -->|"Road Geometry"| OSRM["OSRM Routing API"]
     PWA -->|"Map Tiles"| OSM["OpenStreetMap"]
@@ -77,7 +76,6 @@ flowchart LR
 | **Web PWA (`web_dashboard`)** | React 19, Vite 8, Tailwind CSS v4, React Leaflet, Leaflet, Socket.IO Client, Axios, Lucide React |
 | **Backend (`backend`)** | Node.js, Express 5, Socket.IO 4, Supabase JS (`@supabase/supabase-js`), Geolib, dotenv |
 | **Database** | Supabase (PostgreSQL + PostGIS `SRID=4326` geometry + `get_route_stations` RPC) |
-| **Mobile Companion (`mobile_app`)** | Flutter / Dart, `flutter_map`, `geolocator`, `socket_io_client`, `http` |
 
 ---
 
@@ -105,37 +103,34 @@ Commuter Crowd Tracker/
 │       │   └── tripManager.js          # Proximity auto-match, dynamic creation & stale cleanup
 │       └── sockets/
 │           └── transitHandler.js       # Socket.IO handlers (ping, check-in, crowd vote)
-├── web_dashboard/
-│   ├── .env.example
-│   ├── index.html
-│   ├── package.json
-│   ├── vite.config.js
-│   ├── public/
-│   │   ├── manifest.webmanifest
-│   │   ├── sw.js
-│   │   ├── favicon.svg
-│   │   ├── icon-192.png
-│   │   ├── icon-512.png
-│   │   └── apple-touch-icon.png
-│   └── src/
-│       ├── config.js                   # VITE_API_URL configuration
-│       ├── index.css
-│       ├── main.jsx                    # Service Worker registration in production
-│       ├── components/
-│       │   └── CommuterCheckInPanel.jsx
-│       ├── hooks/
-│       │   └── usePwaInstall.js
-│       ├── i18n/
-│       │   └── translations.js         # EN & Sinhala UI strings
-│       ├── pages/
-│       │   └── LiveMapPage.jsx
-│       ├── services/
-│       │   └── socket.js
-│       └── utils/
-│           └── geo.js                  # Haversine distance utility
-└── mobile_app/                         # Companion Flutter client
-    ├── pubspec.yaml
-    └── lib/
+└── web_dashboard/
+    ├── .env.example
+    ├── index.html
+    ├── package.json
+    ├── vite.config.js
+    ├── public/
+    │   ├── manifest.webmanifest
+    │   ├── sw.js
+    │   ├── favicon.svg
+    │   ├── icon-192.png
+    │   ├── icon-512.png
+    │   └── apple-touch-icon.png
+    └── src/
+        ├── config.js                   # VITE_API_URL configuration
+        ├── index.css
+        ├── main.jsx                    # Service Worker registration in production
+        ├── components/
+        │   └── CommuterCheckInPanel.jsx
+        ├── hooks/
+        │   └── usePwaInstall.js
+        ├── i18n/
+        │   └── translations.js         # EN & Sinhala UI strings
+        ├── pages/
+        │   └── LiveMapPage.jsx
+        ├── services/
+        │   └── socket.js
+        └── utils/
+            └── geo.js                  # Haversine distance utility
 ```
 
 ---
