@@ -22,6 +22,8 @@ import {
   RefreshCw,
   Users,
   Gauge,
+  Search,
+  X,
 } from 'lucide-react';
 import { API_BASE_URL } from '../config';
 import { socket } from '../services/socket';
@@ -55,6 +57,16 @@ const crowdDotHex = {
   HIGH: '#f97316',
   PACKED: '#ef4444',
 };
+
+function sampleWaypoints(stations, maxPoints = 25) {
+  if (stations.length <= maxPoints) return stations;
+  const sampled = [];
+  const step = (stations.length - 1) / (maxPoints - 1);
+  for (let i = 0; i < maxPoints; i++) {
+    sampled.push(stations[Math.round(i * step)]);
+  }
+  return sampled;
+}
 
 const createBusIcon = (routeCode, crowdStatus) => {
   const bg = routeColors[routeCode] || routeColors.default;
@@ -124,6 +136,8 @@ export default function LiveMapPage() {
   const [alertsEnabled, setAlertsEnabled] = useState(false);
   const [statusNotice, setStatusNotice] = useState('');
   const [iosHintDismissed, setIosHintDismissed] = useState(false);
+  const [showStopSearch, setShowStopSearch] = useState(false);
+  const [stopSearch, setStopSearch] = useState('');
 
   const alertedTripsRef = useRef(new Set());
   const stationsByRouteRef = useRef({});
@@ -145,7 +159,8 @@ export default function LiveMapPage() {
       let roadGeometry = stations.map((s) => [s.lat, s.lng]);
       if (stations.length >= 2) {
         try {
-          const coordsString = stations.map((s) => `${s.lng},${s.lat}`).join(';');
+          const waypoints = sampleWaypoints(stations, 25);
+          const coordsString = waypoints.map((s) => `${s.lng},${s.lat}`).join(';');
           const osrmRes = await axios.get(
             `https://router.project-osrm.org/route/v1/driving/${coordsString}?overview=full&geometries=geojson`
           );
@@ -419,13 +434,15 @@ export default function LiveMapPage() {
     [selectedRoute, trips]
   );
 
-  const filteredStationsDropdown = useMemo(
-    () =>
+  const filteredStationsDropdown = useMemo(() => {
+    const byRoute =
       selectedRoute === 'ALL'
         ? allStations
-        : allStations.filter((st) => st.routes?.route_code === selectedRoute),
-    [allStations, selectedRoute]
-  );
+        : allStations.filter((st) => st.routes?.route_code === selectedRoute);
+    const q = stopSearch.trim().toLowerCase();
+    if (!q) return byRoute;
+    return byRoute.filter((st) => st.name.toLowerCase().includes(q));
+  }, [allStations, selectedRoute, stopSearch]);
 
   const renderLanguageToggle = () => (
     <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[11px] font-bold">
@@ -497,7 +514,7 @@ export default function LiveMapPage() {
     <div className="bg-white/95 backdrop-blur p-2.5 lg:p-3 rounded-2xl border border-slate-200 shadow-sm flex flex-col gap-2 lg:gap-2.5">
       {renderRouteChips()}
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5">
         <select
           value={selectedStop}
           onChange={(e) => {
@@ -515,6 +532,22 @@ export default function LiveMapPage() {
             </option>
           ))}
         </select>
+
+        <button
+          type="button"
+          onClick={() => {
+            setShowStopSearch((prev) => !prev);
+            if (showStopSearch) setStopSearch('');
+          }}
+          title={t.searchStopPlaceholder}
+          className={`min-h-[42px] min-w-[42px] p-2 rounded-xl border flex items-center justify-center shrink-0 transition ${
+            showStopSearch || stopSearch
+              ? 'bg-slate-900 border-slate-900 text-white'
+              : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
+          }`}
+        >
+          {showStopSearch ? <X className="w-4 h-4" /> : <Search className="w-4 h-4" />}
+        </button>
 
         <button
           type="button"
@@ -544,6 +577,16 @@ export default function LiveMapPage() {
           </button>
         )}
       </div>
+
+      {showStopSearch && (
+        <input
+          type="search"
+          value={stopSearch}
+          onChange={(e) => setStopSearch(e.target.value)}
+          placeholder={t.searchStopPlaceholder}
+          className="w-full min-h-[40px] bg-slate-50 text-slate-900 text-base lg:text-xs font-medium rounded-xl px-3 py-1.5 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+        />
+      )}
 
       {statusNotice && (
         <p className="text-[11px] font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl">
@@ -848,12 +891,12 @@ export default function LiveMapPage() {
                       <CircleMarker
                         key={st.id}
                         center={[st.lat, st.lng]}
-                        radius={isMyStop ? 9 : 4.5}
+                        radius={isMyStop ? 9 : 3.5}
                         pathOptions={{
                           color: isMyStop ? '#059669' : lineColor,
                           fillColor: isMyStop ? '#10b981' : '#ffffff',
                           fillOpacity: 1,
-                          weight: isMyStop ? 3 : 2,
+                          weight: isMyStop ? 3 : 1.5,
                         }}
                       >
                         <Popup>
