@@ -58,16 +58,17 @@ const ROUTE_DEFINITIONS = [
   },
   {
     route_code: '280',
-    name: 'Horana - Maharagama (Diyagama Rd)',
-    origin: 'Horana',
-    destination: 'Maharagama',
+    name: 'Hathamuna - Maharagama (Diyagama Rd)',
+    origin: 'Opposite Hathamuna',
+    destination: 'Wattegedara Junction',
     anchors: [
-      [6.7143, 80.0592], // Horana
-      [6.784, 80.0514], // Moragahahena
-      [6.800, 79.990], // Kiriwaththuduwa
-      [6.8104, 79.9954], // Diyagama
+      [6.8164, 79.9825], // Opposite Hathamuna
+      [6.8290, 79.9760], // Dolekade
+      [6.8291, 79.9656], // Mattegoda Junction
       [6.8382, 79.9588], // Kottawa
-      [6.848, 79.9265], // Maharagama
+      [6.8462, 79.9448], // Pannipitiya
+      [6.8480, 79.9265], // Maharagama
+      [6.8548, 79.9145], // Wattegedara Junction
     ],
     stops: [
       'Opposite Hathamuna',
@@ -673,8 +674,8 @@ function resolveRouteStops(routeDef, polyMeta, allCandidates) {
     source: 'pending',
   }));
 
-  // Pass 1: Match named stops greedily in increasing alongMeters order
-  let minAlong = -500;
+  // Pass 1: Match named stops greedily in strictly non-decreasing alongMeters order
+  let minAlong = 0;
   for (let i = 0; i < resolved.length; i++) {
     const stopName = resolved[i].name;
     let bestCandidate = null;
@@ -684,10 +685,17 @@ function resolveRouteStops(routeDef, polyMeta, allCandidates) {
       const c = routeCandidates[idx];
       const key = `${c.lat.toFixed(5)},${c.lng.toFixed(5)},${c.name}`;
       if (usedIds.has(key)) continue;
-      if (c.alongMeters < minAlong - 400) continue;
+      if (c.alongMeters < minAlong) continue;
 
       const nameScore = scoreNameMatch(stopName, c.name);
       if (nameScore < 45) continue;
+      // Avoid matching "Maharagama Town" to "Maharagama" when "Maharagama" itself appears later
+      if (
+        stopName.toLowerCase() === 'maharagama town' &&
+        c.name.toLowerCase() === 'maharagama'
+      ) {
+        continue;
+      }
 
       // Prefer closer to road and bus_stop tags
       const roadBonus = c.distMeters <= 120 ? 12 : c.distMeters <= 300 ? 6 : 0;
@@ -701,12 +709,12 @@ function resolveRouteStops(routeDef, polyMeta, allCandidates) {
       }
     }
 
-    // Sanity check: ensure candidate doesn't jump wildly ahead past later clear anchors
     if (bestCandidate) {
+      const snapped = pointAtAlong(bestCandidate.alongMeters, polyMeta);
       resolved[i] = {
         name: stopName,
-        lat: bestCandidate.lat,
-        lng: bestCandidate.lng,
+        lat: snapped.lat,
+        lng: snapped.lng,
         alongMeters: bestCandidate.alongMeters,
         source: bestCandidate.isDb ? 'db' : 'osm',
       };
@@ -715,7 +723,7 @@ function resolveRouteStops(routeDef, polyMeta, allCandidates) {
     }
   }
 
-  // Pass 2: Enforce monotonic alongMeters (drop out-of-order false positives)
+  // Pass 2: Enforce strictly increasing alongMeters (drop out-of-order matches)
   for (let i = 1; i < resolved.length - 1; i++) {
     if (resolved[i].alongMeters === null) continue;
     let prevAlong = 0;
@@ -732,7 +740,7 @@ function resolveRouteStops(routeDef, polyMeta, allCandidates) {
         break;
       }
     }
-    if (resolved[i].alongMeters < prevAlong - 350 || resolved[i].alongMeters > nextAlong + 350) {
+    if (resolved[i].alongMeters < prevAlong || resolved[i].alongMeters > nextAlong) {
       resolved[i].alongMeters = null;
       resolved[i].source = 'interpolated';
     }
