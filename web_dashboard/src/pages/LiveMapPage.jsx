@@ -26,6 +26,7 @@ import {
 import { API_BASE_URL } from '../config';
 import { usePwaInstall } from '../hooks/usePwaInstall';
 import { getDistanceMeters } from '../utils/geo';
+import { fetchRoadAlignedPolyline } from '../utils/routeGeometry';
 import { translations } from '../i18n/translations';
 import CommuterCheckInPanel from '../components/CommuterCheckInPanel';
 import StopSearchBar from '../components/StopSearchBar';
@@ -56,16 +57,6 @@ const crowdDotHex = {
   HIGH: '#f97316',
   PACKED: '#ef4444',
 };
-
-function sampleWaypoints(stations, maxPoints = 25) {
-  if (stations.length <= maxPoints) return stations;
-  const sampled = [];
-  const step = (stations.length - 1) / (maxPoints - 1);
-  for (let i = 0; i < maxPoints; i++) {
-    sampled.push(stations[Math.round(i * step)]);
-  }
-  return sampled;
-}
 
 const createBusIcon = (routeCode, crowdStatus) => {
   const bg = routeColors[routeCode] || routeColors.default;
@@ -152,24 +143,7 @@ export default function LiveMapPage() {
     try {
       const stRes = await axios.get(`${API_BASE_URL}/api/routes/${routeId}/stations`);
       const stations = stRes.data || [];
-
-      let roadGeometry = stations.map((s) => [s.lat, s.lng]);
-      if (stations.length >= 2) {
-        try {
-          const waypoints = sampleWaypoints(stations, 25);
-          const coordsString = waypoints.map((s) => `${s.lng},${s.lat}`).join(';');
-          const osrmRes = await axios.get(
-            `https://router.project-osrm.org/route/v1/driving/${coordsString}?overview=full&geometries=geojson`
-          );
-          if (osrmRes.data.routes?.length > 0) {
-            roadGeometry = osrmRes.data.routes[0].geometry.coordinates.map(
-              ([lng, lat]) => [lat, lng]
-            );
-          }
-        } catch {
-          // Straight-line fallback if OSRM is unreachable
-        }
-      }
+      const roadGeometry = await fetchRoadAlignedPolyline(stations, axios);
 
       setStationsByRoute((prev) => ({
         ...prev,

@@ -62,11 +62,14 @@ const ROUTE_DEFINITIONS = [
     origin: 'Hathamuna',
     destination: 'Wattegedara Junction',
     anchors: [
-      [6.8164, 79.9825], // Hathamuna
-      [6.8290, 79.9760], // Dolekade
-      [6.8291, 79.9656], // Mattegoda Junction
-      [6.8382, 79.9588], // Kottawa
-      [6.8462, 79.9448], // Pannipitiya
+      [6.8167, 79.9825], // Hathamuna
+      [6.8266, 79.9743], // Mambulgoda
+      [6.8291, 79.9655], // Mattegoda Junction
+      [6.8330, 79.9646], // Pinhena Junction (Horana Rd B214)
+      [6.8414, 79.9645], // Kottawa Roundabout
+      [6.8418, 79.9630], // Kottawa (High-Level Rd A4)
+      [6.8435, 79.9574], // Mahalwarawa (High-Level Rd A4)
+      [6.8461, 79.9495], // Pannipitiya (High-Level Rd A4)
       [6.8480, 79.9265], // Maharagama
       [6.8548, 79.9145], // Wattegedara Junction
     ],
@@ -792,6 +795,7 @@ async function run() {
     const { data: sts } = await supabase.rpc('get_route_stations', { p_route_id: r.id });
     for (const s of sts || []) {
       dbCandidates.push({
+        routeCode: r.route_code,
         lat: s.lat,
         lng: s.lng,
         name: s.name,
@@ -802,9 +806,18 @@ async function run() {
   }
 
   const osmCandidates = await loadOsmNodes();
-  const allCandidates = [...dbCandidates, ...osmCandidates];
 
-  for (const routeDef of ROUTE_DEFINITIONS) {
+  const routeArg = process.argv.find((a) => a.startsWith('--route='));
+  const targetRouteCode = routeArg ? routeArg.split('=')[1] : null;
+  const routesToSync = targetRouteCode
+    ? ROUTE_DEFINITIONS.filter((r) => r.route_code === targetRouteCode)
+    : ROUTE_DEFINITIONS;
+
+  for (const routeDef of routesToSync) {
+    const allCandidates = [
+      ...dbCandidates.filter((c) => c.routeCode !== routeDef.route_code),
+      ...osmCandidates,
+    ];
     const polyline = await fetchOsrmPolyline(routeDef.anchors);
     const polyMeta = buildCumulativePolyline(polyline);
     const resolvedStops = resolveRouteStops(routeDef, polyMeta, allCandidates);
