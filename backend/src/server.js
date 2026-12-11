@@ -54,6 +54,11 @@ app.post('/api/trips/board', async (req, res) => {
   }
 });
 
+// Health check endpoint for hosting providers (Render / Railway / Fly)
+app.get('/health', (req, res) => {
+  res.json({ status: 'ok' });
+});
+
 // Active trips list එක ගන්න REST endpoint එක
 app.get('/api/trips', async (req, res) => {
   const { data, error } = await supabase

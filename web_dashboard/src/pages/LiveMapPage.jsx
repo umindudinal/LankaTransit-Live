@@ -502,7 +502,7 @@ export default function LiveMapPage() {
             alertedTripsRef.current.clear();
             fetchTripsData('ALL');
           }}
-          className="flex-1 min-w-0 min-h-[42px] bg-slate-50 text-slate-900 text-base lg:text-xs font-semibold rounded-xl px-3 py-2 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+          className="flex-1 min-w-0 min-h-10.5 bg-slate-50 text-slate-900 text-base lg:text-xs font-semibold rounded-xl px-3 py-2 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
         >
           <option value="ALL">{t.allRoutes}</option>
           {routes.map((r) => (
@@ -527,7 +527,7 @@ export default function LiveMapPage() {
           onClick={handleFindNearestStop}
           disabled={locatingStop}
           title={t.nearestStop}
-          className="min-h-[42px] px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-700 text-xs font-semibold flex items-center gap-1.5 shrink-0 transition"
+          className="min-h-10.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5 shrink-0 transition"
         >
           <LocateFixed className={`w-4 h-4 ${locatingStop ? 'animate-spin' : ''}`} />
           <span className="hidden sm:inline">
@@ -540,7 +540,7 @@ export default function LiveMapPage() {
             type="button"
             onClick={handleToggleAlerts}
             title={t.alertsOn(selectedStop)}
-            className={`min-h-[42px] min-w-[42px] p-2 rounded-xl border flex items-center justify-center shrink-0 transition ${
+            className={`min-h-10.5 min-w-10.5 p-2 rounded-xl border flex items-center justify-center shrink-0 transition ${
               alertsEnabled
                 ? 'bg-emerald-600 border-emerald-600 text-white'
                 : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
@@ -711,7 +711,7 @@ export default function LiveMapPage() {
       </header>
 
       {/* Desktop Left Sidebar */}
-      <aside className="hidden lg:flex w-[400px] bg-slate-50 p-5 border-r border-slate-200 flex-col gap-4 overflow-y-auto shrink-0">
+      <aside className="hidden lg:flex w-100 bg-slate-50 p-5 border-r border-slate-200 flex-col gap-4 overflow-y-auto shrink-0">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-xs">
@@ -803,7 +803,7 @@ export default function LiveMapPage() {
       {/* Main Map / Mobile Content */}
       <main className="relative flex-1 overflow-hidden">
         {isIosSafariHint && !iosHintDismissed && (
-          <div className="lg:hidden absolute top-2 left-3 right-3 z-[1000] bg-white border border-slate-200 text-xs text-slate-700 px-3 py-2 rounded-xl flex items-center justify-between gap-2 shadow-lg">
+          <div className="lg:hidden absolute top-2 left-3 right-3 z-1000 bg-white border border-slate-200 text-xs text-slate-700 px-3 py-2 rounded-xl flex items-center justify-between gap-2 shadow-lg">
             <span>{t.iosInstallHint}</span>
             <button
               type="button"
@@ -902,7 +902,7 @@ export default function LiveMapPage() {
           </MapContainer>
 
           {/* Mobile Floating Controls + Bottom Bus Sheet */}
-          <div className="lg:hidden pointer-events-none absolute inset-0 z-[500] flex flex-col justify-between p-2.5 sm:p-3">
+          <div className="lg:hidden pointer-events-none absolute inset-0 z-500 flex flex-col justify-between p-2.5 sm:p-3">
             <div className="pointer-events-auto">{renderFilterControls()}</div>
 
             <div className="pointer-events-auto bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden flex flex-col max-h-[48dvh]">
@@ -956,7 +956,7 @@ export default function LiveMapPage() {
                               });
                             }
                           }}
-                          className="min-w-[225px] snap-start text-left bg-white p-3 rounded-xl border border-slate-200 shadow-xs shrink-0 flex flex-col gap-1.5"
+                          className="min-w-56.25 snap-start text-left bg-white p-3 rounded-xl border border-slate-200 shadow-xs shrink-0 flex flex-col gap-1.5"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span
