@@ -22,8 +22,6 @@ import {
   RefreshCw,
   Users,
   Gauge,
-  Search,
-  X,
 } from 'lucide-react';
 import { API_BASE_URL } from '../config';
 import { socket } from '../services/socket';
@@ -31,6 +29,7 @@ import { usePwaInstall } from '../hooks/usePwaInstall';
 import { getDistanceMeters } from '../utils/geo';
 import { translations } from '../i18n/translations';
 import CommuterCheckInPanel from '../components/CommuterCheckInPanel';
+import StopSearchBar from '../components/StopSearchBar';
 
 const routeColors = {
   '138': '#1d4ed8',
@@ -136,8 +135,6 @@ export default function LiveMapPage() {
   const [alertsEnabled, setAlertsEnabled] = useState(false);
   const [statusNotice, setStatusNotice] = useState('');
   const [iosHintDismissed, setIosHintDismissed] = useState(false);
-  const [showStopSearch, setShowStopSearch] = useState(false);
-  const [stopSearch, setStopSearch] = useState('');
 
   const alertedTripsRef = useRef(new Set());
   const stationsByRouteRef = useRef({});
@@ -434,15 +431,32 @@ export default function LiveMapPage() {
     [selectedRoute, trips]
   );
 
-  const filteredStationsDropdown = useMemo(() => {
-    const byRoute =
+  const handleSelectStop = useCallback(
+    (stopName, stationObj = null) => {
+      setSelectedStop(stopName);
+      alertedTripsRef.current.clear();
+      fetchTripsData(stopName);
+
+      if (stopName !== 'ALL' && stationObj) {
+        const routeStations = stationsByRoute[stationObj.route_id]?.stations || [];
+        const matched = routeStations.find(
+          (s) => s.id === stationObj.id || s.name === stopName
+        );
+        if (matched?.lat && matched?.lng) {
+          setFocusTarget({ lat: matched.lat, lng: matched.lng, zoom: 15 });
+        }
+      }
+    },
+    [fetchTripsData, stationsByRoute]
+  );
+
+  const filteredStationsDropdown = useMemo(
+    () =>
       selectedRoute === 'ALL'
         ? allStations
-        : allStations.filter((st) => st.routes?.route_code === selectedRoute);
-    const q = stopSearch.trim().toLowerCase();
-    if (!q) return byRoute;
-    return byRoute.filter((st) => st.name.toLowerCase().includes(q));
-  }, [allStations, selectedRoute, stopSearch]);
+        : allStations.filter((st) => st.routes?.route_code === selectedRoute),
+    [allStations, selectedRoute]
+  );
 
   const renderLanguageToggle = () => (
     <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[11px] font-bold">
@@ -467,87 +481,46 @@ export default function LiveMapPage() {
     </div>
   );
 
-  const renderRouteChips = () => (
-    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-      <button
-        type="button"
-        onClick={() => {
-          setSelectedRoute('ALL');
-          setSelectedStop('ALL');
-          fetchTripsData('ALL');
-        }}
-        className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition border ${
-          selectedRoute === 'ALL'
-            ? 'bg-slate-900 text-white border-slate-900'
-            : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
-        }`}
-      >
-        {t.allRoutes}
-      </button>
-      {routes.map((r) => {
-        const active = selectedRoute === r.route_code;
-        const color = routeColors[r.route_code] || routeColors.default;
-        return (
-          <button
-            key={r.id}
-            type="button"
-            onClick={() => {
-              setSelectedRoute(r.route_code);
-              setSelectedStop('ALL');
-              fetchTripsData('ALL');
-            }}
-            style={active ? { backgroundColor: color, borderColor: color } : undefined}
-            className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition border ${
-              active
-                ? 'text-white shadow-xs'
-                : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
-            }`}
-          >
-            {r.route_code}
-          </button>
-        );
-      })}
-    </div>
-  );
-
   const renderFilterControls = () => (
     <div className="bg-white/95 backdrop-blur p-2.5 lg:p-3 rounded-2xl border border-slate-200 shadow-sm flex flex-col gap-2 lg:gap-2.5">
-      {renderRouteChips()}
-
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-2">
+        <span
+          style={{
+            backgroundColor:
+              selectedRoute === 'ALL'
+                ? '#0f172a'
+                : routeColors[selectedRoute] || routeColors.default,
+          }}
+          className="w-2.5 h-2.5 rounded-full shrink-0"
+        />
         <select
-          value={selectedStop}
+          aria-label={t.routeLabel}
+          value={selectedRoute}
           onChange={(e) => {
-            const val = e.target.value;
-            setSelectedStop(val);
+            setSelectedRoute(e.target.value);
+            setSelectedStop('ALL');
             alertedTripsRef.current.clear();
-            fetchTripsData(val);
+            fetchTripsData('ALL');
           }}
           className="flex-1 min-w-0 min-h-[42px] bg-slate-50 text-slate-900 text-base lg:text-xs font-semibold rounded-xl px-3 py-2 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
         >
-          <option value="ALL">{t.allStops}</option>
-          {filteredStationsDropdown.map((st) => (
-            <option key={st.id} value={st.name}>
-              {st.name} ({st.routes?.route_code})
+          <option value="ALL">{t.allRoutes}</option>
+          {routes.map((r) => (
+            <option key={r.id} value={r.route_code}>
+              {r.route_code} — {r.name}
             </option>
           ))}
         </select>
+      </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setShowStopSearch((prev) => !prev);
-            if (showStopSearch) setStopSearch('');
-          }}
-          title={t.searchStopPlaceholder}
-          className={`min-h-[42px] min-w-[42px] p-2 rounded-xl border flex items-center justify-center shrink-0 transition ${
-            showStopSearch || stopSearch
-              ? 'bg-slate-900 border-slate-900 text-white'
-              : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
-          }`}
-        >
-          {showStopSearch ? <X className="w-4 h-4" /> : <Search className="w-4 h-4" />}
-        </button>
+      <div className="flex items-center gap-1.5">
+        <StopSearchBar
+          stations={filteredStationsDropdown}
+          selectedStop={selectedStop}
+          onSelectStop={handleSelectStop}
+          routeColors={routeColors}
+          t={t}
+        />
 
         <button
           type="button"
@@ -577,16 +550,6 @@ export default function LiveMapPage() {
           </button>
         )}
       </div>
-
-      {showStopSearch && (
-        <input
-          type="search"
-          value={stopSearch}
-          onChange={(e) => setStopSearch(e.target.value)}
-          placeholder={t.searchStopPlaceholder}
-          className="w-full min-h-[40px] bg-slate-50 text-slate-900 text-base lg:text-xs font-medium rounded-xl px-3 py-1.5 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
-        />
-      )}
 
       {statusNotice && (
         <p className="text-[11px] font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl">
