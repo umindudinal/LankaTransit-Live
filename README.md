@@ -74,15 +74,15 @@ flowchart LR
 
 | Route | Corridor | Key Terminals | Seeded Stops |
 | :---: | :--- | :--- | :---: |
-| **100** | Galle Road | Pettah – Panadura | 47 |
-| **120** | Horana Road (B84) | Colombo (Pettah) – Horana | 16 |
-| **138** | High-Level Road (A4) | Homagama – Pettah | 32 |
-| **154** | Baseline / Galle Road | Kiribathgoda – Angulana | 39 |
-| **174** | Thalawathugoda Road | Borella – Kottawa | 13 |
-| **177** | New Kandy Road | Kaduwela – Kollupitiya | 27 |
-| **190** | Malabe / Low-Level Connector | Pettah – Meegoda | 31 |
-| **255** | Piliyandala Road | Kottawa – Mount Lavinia | 25 |
-| **280** | Diyagama / Moragahahena Road | Maharagama – Horana | 17 |
+| **100** | Galle Road | Panadura – Pettah | 77 |
+| **120** | Horana Road (B84) | Horana – Pettah | 33 |
+| **138** | High-Level Road (A4) | Homagama – Pettah | 21 |
+| **154** | Baseline / Galle Road | Kiribathgoda – Angulana | 40 |
+| **174** | Thalawathugoda Road | Kottawa – Borella | 12 |
+| **177** | New Kandy Road | Kaduwela – Kollupitiya | 31 |
+| **190** | Malabe / Low-Level Connector | Meegoda – Pettah | 27 |
+| **255** | Piliyandala Road | Mount Lavinia – Kottawa | 21 |
+| **280** | Diyagama / Moragahahena Road | Horana – Maharagama | 23 |
 
 ---
 
@@ -145,7 +145,8 @@ Commuter Crowd Tracker/
 │       │   └── supabase.js             # Supabase client setup
 │       ├── scripts/
 │       │   ├── seedColomboRoutes.js    # Node.js route/station seeder
-│       │   └── importOsmBusStops.js    # OSM Overpass + OSRM intermediate bus-halt importer
+│       │   ├── importOsmBusStops.js    # OSM Overpass + OSRM intermediate bus-halt importer
+│       │   └── syncUserRoutesAndStops.js # Full 9-route (285-stop) curated sync script
 │       ├── services/
 │       │   ├── etaCalculator.js        # Next-stop & approaching-bus ETA calculation
 │       │   ├── telemetryAggregator.js  # 45s TTL + 300m outlier filtering
