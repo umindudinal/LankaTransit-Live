@@ -74,15 +74,15 @@ flowchart LR
 
 | Route | Corridor | Key Terminals | Seeded Stops |
 | :---: | :--- | :--- | :---: |
-| **100** | Galle Road | Panadura – Pettah | 77 |
+| **100** | Galle Road | Pattiya (Panadura) – Pettah | 61 |
 | **120** | Horana Road (B84) | Horana – Pettah | 33 |
 | **138** | High-Level Road (A4) | Homagama – Pettah | 21 |
 | **154** | Baseline / Galle Road | Kiribathgoda – Angulana | 40 |
 | **174** | Thalawathugoda Road | Kottawa – Borella | 12 |
 | **177** | New Kandy Road | Kaduwela – Kollupitiya | 31 |
 | **190** | Malabe / Low-Level Connector | Meegoda – Pettah | 27 |
-| **255** | Piliyandala Road | Mount Lavinia – Kottawa | 21 |
-| **280** | Diyagama / High-Level Connector | Opposite Hathamuna – Wattegedara | 23 |
+| **255** | Piliyandala Road | Mount Lavinia – Kottawa | 18 |
+| **280** | Diyagama / High-Level Connector | Hathamuna – Wattegedara | 19 |
 
 ---
 
@@ -146,7 +146,7 @@ Commuter Crowd Tracker/
 │       ├── scripts/
 │       │   ├── seedColomboRoutes.js    # Node.js route/station seeder
 │       │   ├── importOsmBusStops.js    # OSM Overpass + OSRM intermediate bus-halt importer
-│       │   └── syncUserRoutesAndStops.js # Full 9-route (285-stop) curated sync script
+│       │   └── syncUserRoutesAndStops.js # Full 9-route (262-stop) unified sync script
 │       ├── services/
 │       │   ├── etaCalculator.js        # Next-stop & approaching-bus ETA calculation
 │       │   ├── telemetryAggregator.js  # 45s TTL + 300m outlier filtering
