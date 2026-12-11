@@ -102,6 +102,23 @@ const COLOMBO_ROUTES = [
       { name: 'Mount Lavinia', lat: 6.8332, lng: 79.8674 },
     ],
   },
+  {
+    route_code: '280',
+    name: 'Maharagama - Horana (via Moragahahena)',
+    transit_type: 'BUS',
+    origin: 'Maharagama Bus Stand',
+    destination: 'Horana Bus Station',
+    stations: [
+      { name: 'Maharagama', lat: 6.8480, lng: 79.9265 },
+      { name: 'Pannipitiya', lat: 6.8462, lng: 79.9448 },
+      { name: 'Kottawa', lat: 6.8382, lng: 79.9588 },
+      { name: 'Dolekade', lat: 6.8290, lng: 79.9760 },
+      { name: 'Diyagama', lat: 6.8104, lng: 79.9954 },
+      { name: 'Kiriwaththuduwa', lat: 6.8000, lng: 79.9900 },
+      { name: 'Moragahahena', lat: 6.7840, lng: 80.0514 },
+      { name: 'Horana', lat: 6.7143, lng: 80.0592 },
+    ],
+  },
 ];
 
 async function seedRoutes() {

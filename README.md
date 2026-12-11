@@ -82,6 +82,7 @@ flowchart LR
 | **177** | New Kandy Road | Kaduwela – Kollupitiya | 27 |
 | **190** | Malabe / Low-Level Connector | Pettah – Meegoda | 31 |
 | **255** | Piliyandala Road | Kottawa – Mount Lavinia | 25 |
+| **280** | Diyagama / Moragahahena Road | Maharagama – Horana | 17 |
 
 ---
 

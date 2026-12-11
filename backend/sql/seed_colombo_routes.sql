@@ -120,4 +120,24 @@ BEGIN
     (v_route_id, 'Katubedda', 8, ST_SetSRID(ST_MakePoint(79.8975, 6.8003), 4326)),
     (v_route_id, 'Ratmalana', 9, ST_SetSRID(ST_MakePoint(79.8820, 6.8160), 4326)),
     (v_route_id, 'Mount Lavinia', 10, ST_SetSRID(ST_MakePoint(79.8674, 6.8332), 4326));
+
+  -- 6. Route 280: Maharagama - Horana (via Moragahahena)
+  SELECT id INTO v_route_id FROM routes WHERE route_code = '280' LIMIT 1;
+  IF v_route_id IS NULL THEN
+    INSERT INTO routes (route_code, name, transit_type, origin, destination)
+    VALUES ('280', 'Maharagama - Horana (via Moragahahena)', 'BUS', 'Maharagama Bus Stand', 'Horana Bus Station')
+    RETURNING id INTO v_route_id;
+  ELSE
+    DELETE FROM stations WHERE route_id = v_route_id;
+  END IF;
+
+  INSERT INTO stations (route_id, name, sequence_order, location) VALUES
+    (v_route_id, 'Maharagama', 1, ST_SetSRID(ST_MakePoint(79.9265, 6.8480), 4326)),
+    (v_route_id, 'Pannipitiya', 2, ST_SetSRID(ST_MakePoint(79.9448, 6.8462), 4326)),
+    (v_route_id, 'Kottawa', 3, ST_SetSRID(ST_MakePoint(79.9588, 6.8382), 4326)),
+    (v_route_id, 'Dolekade', 4, ST_SetSRID(ST_MakePoint(79.9760, 6.8290), 4326)),
+    (v_route_id, 'Diyagama', 5, ST_SetSRID(ST_MakePoint(79.9954, 6.8104), 4326)),
+    (v_route_id, 'Kiriwaththuduwa', 6, ST_SetSRID(ST_MakePoint(79.9900, 6.8000), 4326)),
+    (v_route_id, 'Moragahahena', 7, ST_SetSRID(ST_MakePoint(80.0514, 6.7840), 4326)),
+    (v_route_id, 'Horana', 8, ST_SetSRID(ST_MakePoint(80.0592, 6.7143), 4326));
 END $$;

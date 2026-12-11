@@ -291,16 +291,24 @@ function mergeAndDeduplicateStops(backboneStations, osmElements, polyline) {
 
 async function run() {
   const applyChanges = process.argv.includes('--apply');
+  const routeArg = process.argv.find((a) => a.startsWith('--route='));
+  const targetRouteCode = routeArg ? routeArg.split('=')[1] : null;
   console.log(
     applyChanges
       ? '🚀 Running OSM Bus Stop Importer in APPLY mode (will update Supabase)...'
       : '👀 Running OSM Bus Stop Importer in DRY-RUN mode (pass --apply to write to DB)...'
   );
 
-  const { data: routes, error: routesErr } = await supabase
+  let routesQuery = supabase
     .from('routes')
     .select('id, route_code, name')
     .order('route_code', { ascending: true });
+
+  if (targetRouteCode) {
+    routesQuery = routesQuery.eq('route_code', targetRouteCode);
+  }
+
+  const { data: routes, error: routesErr } = await routesQuery;
 
   if (routesErr) throw new Error(routesErr.message);
 
