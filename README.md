@@ -119,7 +119,7 @@ flowchart LR
 ### Code Quality & Deployment
 - **Linting:** ESLint 10 (`eslint`, `@eslint/js`, `eslint-plugin-react-hooks`, `eslint-plugin-react-refresh`)
 - **Frontend Hosting:** Vercel (`web_dashboard/vercel.json` with SPA rewrites & PWA cache headers)
-- **Backend Hosting:** Persistent Node.js host (`npm start` + `GET /health` for Render / Railway / Fly.io)
+- **Backend Hosting:** Vercel Serverless Functions (`backend/api/index.js` + `backend/vercel.json`), with optional local Socket.IO support (`npm run dev` / `npm start`)
 
 ---
 
@@ -132,11 +132,14 @@ Commuter Crowd Tracker/
 ├── backend/
 │   ├── .env.example
 │   ├── package.json
+│   ├── vercel.json                     # Vercel Serverless rewrites to /api/index
 │   ├── simulate.js                     # Route 120 GPS ping simulator for local testing
+│   ├── api/
+│   │   └── index.js                    # Vercel Serverless Express entrypoint
 │   ├── sql/
 │   │   └── seed_colombo_routes.sql     # Idempotent PostGIS seed for routes 100, 154, 174, 190, 255
 │   └── src/
-│       ├── server.js                   # Express REST API, /health, & Socket.IO initialization
+│       ├── server.js                   # Express REST API, /health, & local Socket.IO server
 │       ├── config/
 │       │   └── supabase.js             # Supabase client setup
 │       ├── scripts/
@@ -145,9 +148,10 @@ Commuter Crowd Tracker/
 │       ├── services/
 │       │   ├── etaCalculator.js        # Next-stop & approaching-bus ETA calculation
 │       │   ├── telemetryAggregator.js  # 45s TTL + 300m outlier filtering
+│       │   ├── transitService.js       # Shared REST & Socket telemetry/vote logic
 │       │   └── tripManager.js          # Proximity auto-match, dynamic creation & stale cleanup
 │       └── sockets/
-│           └── transitHandler.js       # Socket.IO handlers (ping, check-in, crowd vote)
+│           └── transitHandler.js       # Optional local Socket.IO handlers
 └── web_dashboard/
     ├── .env.example
     ├── vercel.json                     # Vercel SPA rewrites & PWA Service Worker headers
@@ -177,7 +181,8 @@ Commuter Crowd Tracker/
         ├── services/
         │   └── socket.js
         └── utils/
-            └── geo.js                  # Haversine distance utility
+            ├── geo.js                  # Haversine distance utility
+            └── session.js              # Persistent browser commuter session ID
 ```
 
 ---
@@ -259,8 +264,11 @@ npm run preview
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
 | `GET` | `/health` | Health check (`{ status: "ok" }`) for deployment platforms |
-| `GET` | `/api/trips` | List all `ACTIVE` trips joined with route details |
+| `GET` | `/api/trips` | List all `ACTIVE` trips with route metadata and live next-stop ETAs |
 | `POST` | `/api/trips/board` | Match rider to an active trip (by plate or within `250m`) or start a new trip |
+| `POST` | `/api/trips/:tripId/ping` | Submit live GPS coordinates & speed for a trip (updates `active_trips` & ETA) |
+| `POST` | `/api/trips/:tripId/vote` | Submit cabin crowd vote (`LOW`, `MODERATE`, `HIGH`, `PACKED`) |
+| `POST` | `/api/trips/:tripId/checkout` | Remove commuter session from active trip telemetry |
 | `GET` | `/api/routes` | List all transit routes ordered by `route_code` |
 | `GET` | `/api/routes/:routeId/stations` | Fetch ordered stations (`lat`, `lng`) for a route |
 | `GET` | `/api/stations` | List all stations across routes |
@@ -283,7 +291,9 @@ npm run preview
 
 ## Deployment & PWA Notes
 
-- **Split Hosting Recommended:** Deploy `web_dashboard` on **Vercel** (`Root Directory: web_dashboard`, `VITE_API_URL` set to your backend HTTPS URL) and deploy `backend` on a persistent Node.js host supporting WebSockets such as **Render** or **Railway** (`Root Directory: backend`, `Start Command: npm start`, `Health Check Path: /health`).
+- **100% Vercel Deployment (Recommended 2-Project Setup):**
+  1. **Backend Project on Vercel:** Import the repo with `Root Directory: backend`, set `SUPABASE_URL` and `SUPABASE_ANON_KEY`, and deploy. `backend/vercel.json` routes all API traffic to `backend/api/index.js`.
+  2. **Frontend PWA Project on Vercel:** Import the repo again with `Root Directory: web_dashboard`, set `VITE_API_URL` to your deployed Vercel backend URL (`https://<backend-project>.vercel.app`), and deploy. The PWA polls live trips every 4 seconds while active and sends GPS/crowd updates over REST.
 - **HTTPS Required:** Browser Geolocation (`watchPosition`), Service Worker registration (`sw.js`), Screen Wake Lock, and Web Notifications require HTTPS in production (`localhost` is exempt for local testing).
 - **Supabase RLS Policies:** Ensure Row Level Security policies on `active_trips`, `crowd_votes`, `routes`, and `stations` permit the required operations.
 - **Environment Security:** Never commit `.env` files containing live keys; use `.env.example` templates for configuration.

@@ -172,6 +172,16 @@ async function cleanupStaleTrips(io) {
   return expiredIds;
 }
 
+let lastCleanupAt = 0;
+const CLEANUP_THROTTLE_MS = 45 * 1000;
+
+async function ensureRecentCleanup(io) {
+  const now = Date.now();
+  if (now - lastCleanupAt < CLEANUP_THROTTLE_MS) return [];
+  lastCleanupAt = now;
+  return cleanupStaleTrips(io);
+}
+
 function startTripCleanupJob(io, intervalMs = 60 * 1000) {
   const timer = setInterval(() => {
     cleanupStaleTrips(io).catch((err) => {
@@ -191,5 +201,6 @@ module.exports = {
   normalizeVehicleId,
   findOrCreateTrip,
   cleanupStaleTrips,
+  ensureRecentCleanup,
   startTripCleanupJob,
 };

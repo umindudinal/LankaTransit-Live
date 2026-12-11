@@ -9,7 +9,7 @@ import {
   Bus,
 } from 'lucide-react';
 import { API_BASE_URL } from '../config';
-import { socket } from '../services/socket';
+import { getCommuterSessionId } from '../utils/session';
 
 const CROWD_LEVELS = [
   {
@@ -42,12 +42,16 @@ const CROWD_LEVELS = [
   },
 ];
 
+const PING_THROTTLE_MS = 3000;
+
 export default function CommuterCheckInPanel({
   trips,
   routes = [],
   initialRouteCode = '',
   initialBusId = '',
   onTripBoarded,
+  onTelemetrySent,
+  onCrowdUpdated,
   t,
 }) {
   const [boardMode, setBoardMode] = useState('auto'); // 'auto' | 'list'
@@ -66,6 +70,9 @@ export default function CommuterCheckInPanel({
 
   const watchIdRef = useRef(null);
   const wakeLockRef = useRef(null);
+  const checkedInTripRef = useRef(null);
+  const lastPingSentAtRef = useRef(0);
+  const sessionIdRef = useRef(getCommuterSessionId());
 
   const matchedRouteFromQuery = initialRouteCode
     ? routes.find((r) => String(r.route_code) === String(initialRouteCode))?.id
@@ -113,6 +120,14 @@ export default function CommuterCheckInPanel({
       navigator.geolocation.clearWatch(watchIdRef.current);
       watchIdRef.current = null;
     }
+    if (checkedInTripRef.current) {
+      axios
+        .post(`${API_BASE_URL}/api/trips/${checkedInTripRef.current}/checkout`, {
+          sessionId: sessionIdRef.current,
+        })
+        .catch(() => {});
+      checkedInTripRef.current = null;
+    }
     await releaseWakeLock();
     setIsCheckedIn(false);
     setCurrentSpeed(null);
@@ -141,8 +156,22 @@ export default function CommuterCheckInPanel({
     };
   }, []);
 
+  const sendPingRequest = async (tripId, lat, lng, speedKmh) => {
+    try {
+      const res = await axios.post(`${API_BASE_URL}/api/trips/${tripId}/ping`, {
+        lat,
+        lng,
+        speed: speedKmh,
+        sessionId: sessionIdRef.current,
+      });
+      onTelemetrySent?.(res.data);
+    } catch (err) {
+      console.error('GPS ping failed:', err.message);
+    }
+  };
+
   const startLiveGpsWatch = async (tripId) => {
-    socket.emit('checkin_trip', tripId);
+    checkedInTripRef.current = tripId;
     await acquireWakeLock();
     setIsCheckedIn(true);
 
@@ -152,14 +181,13 @@ export default function CommuterCheckInPanel({
         const speedKmh =
           speed !== null && speed > 0 ? Math.round(speed * 3.6 * 10) / 10 : 0;
 
-        socket.emit('send_ping', {
-          tripId,
-          lat: latitude,
-          lng: longitude,
-          speed: speedKmh,
-        });
-
         setCurrentSpeed(speedKmh);
+
+        const now = Date.now();
+        if (now - lastPingSentAtRef.current >= PING_THROTTLE_MS) {
+          lastPingSentAtRef.current = now;
+          sendPingRequest(tripId, latitude, longitude, speedKmh);
+        }
       },
       (err) => {
         setErrorMsg(err.message);
@@ -212,14 +240,8 @@ export default function CommuterCheckInPanel({
           }
 
           setCurrentSpeed(speedKmh);
-          socket.emit('checkin_trip', trip.id);
-          socket.emit('send_ping', {
-            tripId: trip.id,
-            lat: latitude,
-            lng: longitude,
-            speed: speedKmh,
-          });
-
+          lastPingSentAtRef.current = Date.now();
+          await sendPingRequest(trip.id, latitude, longitude, speedKmh);
           await startLiveGpsWatch(trip.id);
         } catch (err) {
           setErrorMsg(err.response?.data?.error || err.message);
@@ -257,14 +279,26 @@ export default function CommuterCheckInPanel({
     await startLiveGpsWatch(effectiveTripId);
   };
 
-  const handleVoteCrowd = (crowdLevel) => {
+  const handleVoteCrowd = async (crowdLevel) => {
     if (!effectiveTripId) return;
     setErrorMsg('');
     setSelectedCrowd(crowdLevel);
-    socket.emit('vote_crowd', { tripId: effectiveTripId, crowdLevel });
     const label = t.crowd[crowdLevel]?.label || crowdLevel;
-    setVoteFeedback(t.crowdSaved(label, activeTrip?.vehicle_identifier || 'bus'));
-    setTimeout(() => setVoteFeedback(''), 3500);
+
+    try {
+      const res = await axios.post(
+        `${API_BASE_URL}/api/trips/${effectiveTripId}/vote`,
+        {
+          crowdLevel,
+          sessionId: sessionIdRef.current,
+        }
+      );
+      onCrowdUpdated?.(effectiveTripId, res.data.crowdStatus || crowdLevel);
+      setVoteFeedback(t.crowdSaved(label, activeTrip?.vehicle_identifier || 'bus'));
+      setTimeout(() => setVoteFeedback(''), 3500);
+    } catch (err) {
+      setErrorMsg(err.response?.data?.error || err.message);
+    }
   };
 
   return (

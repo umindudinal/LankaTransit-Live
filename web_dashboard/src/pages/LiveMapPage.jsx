@@ -24,7 +24,6 @@ import {
   Gauge,
 } from 'lucide-react';
 import { API_BASE_URL } from '../config';
-import { socket } from '../services/socket';
 import { usePwaInstall } from '../hooks/usePwaInstall';
 import { getDistanceMeters } from '../utils/geo';
 import { translations } from '../i18n/translations';
@@ -130,7 +129,7 @@ export default function LiveMapPage() {
   const [sheetExpanded, setSheetExpanded] = useState(false);
   const [focusTarget, setFocusTarget] = useState(null);
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
-  const [socketConnected, setSocketConnected] = useState(() => socket.connected);
+  const [apiConnected, setApiConnected] = useState(true);
   const [locatingStop, setLocatingStop] = useState(false);
   const [alertsEnabled, setAlertsEnabled] = useState(false);
   const [statusNotice, setStatusNotice] = useState('');
@@ -188,7 +187,6 @@ export default function LiveMapPage() {
     (data) => {
       setTrips(data);
       for (const trip of data) {
-        socket.emit('watch_trip', trip.id);
         if (trip.route_id) {
           loadRouteGeometry(trip.route_id, trip.routes?.route_code);
         }
@@ -206,8 +204,10 @@ export default function LiveMapPage() {
             : `${API_BASE_URL}/api/stops/${encodeURIComponent(stopName)}/approaching`;
 
         const res = await axios.get(url);
+        setApiConnected(true);
         syncTripsFromData(res.data);
       } catch (err) {
+        setApiConnected(false);
         console.error('Failed to fetch trips:', err);
       }
     },
@@ -228,10 +228,17 @@ export default function LiveMapPage() {
       setAllStations(res.data);
     });
 
-    axios.get(`${API_BASE_URL}/api/trips`).then((res) => {
-      if (!active) return;
-      syncTripsFromData(res.data);
-    });
+    axios
+      .get(`${API_BASE_URL}/api/trips`)
+      .then((res) => {
+        if (!active) return;
+        setApiConnected(true);
+        syncTripsFromData(res.data);
+      })
+      .catch(() => {
+        if (!active) return;
+        setApiConnected(false);
+      });
 
     return () => {
       active = false;
@@ -239,28 +246,24 @@ export default function LiveMapPage() {
   }, [loadRouteGeometry, syncTripsFromData]);
 
   useEffect(() => {
-    const handleOnline = () => setIsOnline(true);
+    const handleOnline = () => {
+      setIsOnline(true);
+      fetchTripsData(selectedStop);
+    };
     const handleOffline = () => setIsOnline(false);
-    const handleSocketConnect = () => setSocketConnected(true);
-    const handleSocketDisconnect = () => setSocketConnected(false);
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
-    socket.on('connect', handleSocketConnect);
-    socket.on('disconnect', handleSocketDisconnect);
 
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
-      socket.off('connect', handleSocketConnect);
-      socket.off('disconnect', handleSocketDisconnect);
     };
-  }, []);
+  }, [fetchTripsData, selectedStop]);
 
   const handleTripBoarded = useCallback(
     (trip) => {
       if (!trip?.id) return;
-      socket.emit('watch_trip', trip.id);
       if (trip.route_id) {
         loadRouteGeometry(trip.route_id, trip.routes?.route_code);
       }
@@ -271,62 +274,53 @@ export default function LiveMapPage() {
     [loadRouteGeometry]
   );
 
-  useEffect(() => {
-    const handleTelemetryUpdate = (payload) => {
+  const handleTelemetrySent = useCallback(
+    (payload) => {
+      if (!payload?.tripId) return;
       if (selectedStop !== 'ALL') {
         fetchTripsData(selectedStop);
         return;
       }
-
-      setTrips((prev) => {
-        const exists = prev.some((t) => t.id === payload.tripId);
-        if (!exists) {
-          fetchTripsData('ALL');
-          return prev;
-        }
-        return prev.map((t) =>
+      setTrips((prev) =>
+        prev.map((t) =>
           t.id === payload.tripId
             ? {
                 ...t,
                 current_lat: payload.lat,
                 current_lng: payload.lng,
                 current_speed_kmh: payload.speed,
-                active_commuters_count: payload.commuterCount,
-                eta: payload.eta,
+                active_commuters_count: payload.commuterCount ?? t.active_commuters_count,
+                eta: payload.eta ?? t.eta,
               }
             : t
-        );
-      });
-    };
-
-    const handleCrowdUpdate = ({ tripId, crowdStatus }) => {
-      setTrips((prev) =>
-        prev.map((t) => (t.id === tripId ? { ...t, crowd_status: crowdStatus } : t))
+        )
       );
+    },
+    [fetchTripsData, selectedStop]
+  );
+
+  const handleCrowdUpdated = useCallback((tripId, crowdStatus) => {
+    setTrips((prev) =>
+      prev.map((t) => (t.id === tripId ? { ...t, crowd_status: crowdStatus } : t))
+    );
+  }, []);
+
+  // Poll live trips every 4s when browser tab is visible (Vercel Serverless compatible)
+  useEffect(() => {
+    const poll = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) {
+        fetchTripsData(selectedStop);
+      }
     };
 
-    const handleTripStarted = (newTrip) => {
-      handleTripBoarded(newTrip);
-    };
-
-    const handleTripEnded = ({ tripIds }) => {
-      if (!Array.isArray(tripIds) || tripIds.length === 0) return;
-      const endedSet = new Set(tripIds);
-      setTrips((prev) => prev.filter((t) => !endedSet.has(t.id)));
-    };
-
-    socket.on('telemetry_update', handleTelemetryUpdate);
-    socket.on('crowd_update', handleCrowdUpdate);
-    socket.on('trip_started', handleTripStarted);
-    socket.on('trip_ended', handleTripEnded);
+    const intervalId = setInterval(poll, 4000);
+    document.addEventListener('visibilitychange', poll);
 
     return () => {
-      socket.off('telemetry_update', handleTelemetryUpdate);
-      socket.off('crowd_update', handleCrowdUpdate);
-      socket.off('trip_started', handleTripStarted);
-      socket.off('trip_ended', handleTripEnded);
+      clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', poll);
     };
-  }, [fetchTripsData, handleTripBoarded, selectedStop]);
+  }, [fetchTripsData, selectedStop]);
 
   useEffect(() => {
     if (!alertsEnabled || selectedStop === 'ALL') return;
@@ -686,11 +680,11 @@ export default function LiveMapPage() {
             <div className="flex items-center gap-1.5 mt-0.5">
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
-                  isOnline && socketConnected ? 'bg-emerald-500' : 'bg-red-500'
+                  isOnline && apiConnected ? 'bg-emerald-500' : 'bg-red-500'
                 }`}
               />
               <span className="text-[10px] font-medium text-slate-500">
-                {isOnline && socketConnected ? t.live : t.offline}
+                {isOnline && apiConnected ? t.live : t.offline}
               </span>
             </div>
           </div>
@@ -724,11 +718,11 @@ export default function LiveMapPage() {
               <div className="flex items-center gap-1.5">
                 <span
                   className={`w-1.5 h-1.5 rounded-full ${
-                    isOnline && socketConnected ? 'bg-emerald-500' : 'bg-red-500'
+                    isOnline && apiConnected ? 'bg-emerald-500' : 'bg-red-500'
                   }`}
                 />
                 <span className="text-xs font-medium text-slate-500">
-                  {t.brandTagline} • {isOnline && socketConnected ? t.live : t.offline}
+                  {t.brandTagline} • {isOnline && apiConnected ? t.live : t.offline}
                 </span>
               </div>
             </div>
@@ -790,6 +784,8 @@ export default function LiveMapPage() {
             initialRouteCode={qrParams.route}
             initialBusId={qrParams.bus}
             onTripBoarded={handleTripBoarded}
+            onTelemetrySent={handleTelemetrySent}
+            onCrowdUpdated={handleCrowdUpdated}
             t={t}
           />
         ) : (
@@ -1007,6 +1003,8 @@ export default function LiveMapPage() {
               initialRouteCode={qrParams.route}
               initialBusId={qrParams.bus}
               onTripBoarded={handleTripBoarded}
+              onTelemetrySent={handleTelemetrySent}
+              onCrowdUpdated={handleCrowdUpdated}
               t={t}
             />
           </div>

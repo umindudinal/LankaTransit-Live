@@ -6,26 +6,36 @@ require('dotenv').config();
 
 const supabase = require('./config/supabase');
 const transitHandler = require('./sockets/transitHandler');
-const { getApproachingBusesForStop } = require('./services/etaCalculator');
-const { findOrCreateTrip, startTripCleanupJob } = require('./services/tripManager');
+const {
+  calculateNextStationETA,
+  getApproachingBusesForStop,
+} = require('./services/etaCalculator');
+const { removeCommuter } = require('./services/telemetryAggregator');
+const {
+  findOrCreateTrip,
+  ensureRecentCleanup,
+  startTripCleanupJob,
+} = require('./services/tripManager');
+const {
+  processTelemetryPing,
+  processCrowdVote,
+} = require('./services/transitService');
 
 const app = express();
-app.use(cors());
+app.use(cors({ origin: '*', methods: ['GET', 'POST', 'OPTIONS'] }));
 app.use(express.json());
 
-const server = http.createServer(app);
-const io = new Server(server, {
-  cors: {
-    origin: '*',
-    methods: ['GET', 'POST'],
-  },
+let io = null;
+
+app.get('/', (req, res) => {
+  res.json({ status: 'ok', service: 'lankatransit-api' });
 });
 
-// Socket.io handlers initialize කරන්න
-transitHandler(io);
-startTripCleanupJob(io);
+app.get('/health', (req, res) => {
+  res.json({ status: 'ok' });
+});
 
-// Commuter කෙනෙක් bus එකට නැග්ගම nearby trip එකට auto-match කිරීම හෝ අලුත් trip එකක් start කිරීම
+// Auto-match commuter onto a nearby active trip or create a new trip on the route
 app.post('/api/trips/board', async (req, res) => {
   try {
     const { routeId, lat, lng, vehicleIdentifier, speed } = req.body || {};
@@ -45,7 +55,7 @@ app.post('/api/trips/board', async (req, res) => {
     });
 
     if (result.created && result.trip) {
-      io.emit('trip_started', result.trip);
+      io?.emit('trip_started', result.trip);
     }
 
     res.status(result.created ? 201 : 200).json(result);
@@ -54,23 +64,97 @@ app.post('/api/trips/board', async (req, res) => {
   }
 });
 
-// Health check endpoint for hosting providers (Render / Railway / Fly)
-app.get('/health', (req, res) => {
-  res.json({ status: 'ok' });
+// REST live GPS ping endpoint (Vercel serverless compatible)
+app.post('/api/trips/:tripId/ping', async (req, res) => {
+  try {
+    const { tripId } = req.params;
+    const { lat, lng, speed, sessionId } = req.body || {};
+
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return res.status(400).json({ error: 'Numeric lat and lng are required.' });
+    }
+
+    const result = await processTelemetryPing({
+      tripId,
+      sessionId,
+      lat,
+      lng,
+      speed,
+    });
+
+    if (result) {
+      io?.to(`trip_${tripId}`).emit('telemetry_update', result);
+    }
+
+    res.json(result || { tripId, lat, lng, speed: speed || 0 });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
-// Active trips list එක ගන්න REST endpoint එක
+// REST crowd vote endpoint (Vercel serverless compatible)
+app.post('/api/trips/:tripId/vote', async (req, res) => {
+  try {
+    const { tripId } = req.params;
+    const { crowdLevel, sessionId } = req.body || {};
+
+    const result = await processCrowdVote({
+      tripId,
+      sessionId,
+      crowdLevel,
+    });
+
+    io?.to(`trip_${tripId}`).emit('crowd_update', result);
+    res.json(result);
+  } catch (err) {
+    const status = err.message.startsWith('Invalid crowdLevel') ? 400 : 500;
+    res.status(status).json({ error: err.message });
+  }
+});
+
+app.post('/api/trips/:tripId/checkout', (req, res) => {
+  const { tripId } = req.params;
+  const { sessionId } = req.body || {};
+  if (sessionId) {
+    removeCommuter(tripId, sessionId);
+  }
+  res.json({ ok: true });
+});
+
+// Active trips list with next-station ETA
 app.get('/api/trips', async (req, res) => {
-  const { data, error } = await supabase
-    .from('active_trips')
-    .select('*, routes(route_code, name, transit_type, origin, destination)')
-    .eq('status', 'ACTIVE');
+  try {
+    await ensureRecentCleanup(io).catch(() => {});
 
-  if (error) return res.status(500).json({ error: error.message });
-  res.json(data);
+    const { data, error } = await supabase
+      .from('active_trips')
+      .select('*, routes(route_code, name, transit_type, origin, destination)')
+      .eq('status', 'ACTIVE');
+
+    if (error) return res.status(500).json({ error: error.message });
+
+    const enriched = await Promise.all(
+      (data || []).map(async (trip) => {
+        if (trip.current_lat == null || trip.current_lng == null || !trip.route_id) {
+          return trip;
+        }
+        const eta = await calculateNextStationETA(
+          trip.route_id,
+          trip.current_lat,
+          trip.current_lng,
+          trip.current_speed_kmh || 0
+        );
+        return { ...trip, eta };
+      })
+    );
+
+    res.json(enriched);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
-// Route එකක stations list එක ගන්න endpoint එක
+// Ordered stations for a single route
 app.get('/api/routes/:routeId/stations', async (req, res) => {
   const { data, error } = await supabase.rpc('get_route_stations', {
     p_route_id: req.params.routeId,
@@ -80,7 +164,7 @@ app.get('/api/routes/:routeId/stations', async (req, res) => {
   res.json(data);
 });
 
-// සියලුම Bus Halts list එක ගන්න (Dropdown එකට)
+// All bus stops across routes
 app.get('/api/stations', async (req, res) => {
   const { data, error } = await supabase
     .from('stations')
@@ -91,9 +175,10 @@ app.get('/api/stations', async (req, res) => {
   res.json(data);
 });
 
-// තෝරගත්ත Bus Halt එකට එන බස් ටික විතරක් filter කරලා ETA එක්ක ගන්න
+// Approaching buses filtered for a specific bus stop
 app.get('/api/stops/:stationName/approaching', async (req, res) => {
   try {
+    await ensureRecentCleanup(io).catch(() => {});
     const buses = await getApproachingBusesForStop(req.params.stationName);
     res.json(buses);
   } catch (err) {
@@ -101,7 +186,7 @@ app.get('/api/stops/:stationName/approaching', async (req, res) => {
   }
 });
 
-// සියලුම Routes list එක ගන්න
+// All transit routes
 app.get('/api/routes', async (req, res) => {
   const { data, error } = await supabase
     .from('routes')
@@ -112,7 +197,22 @@ app.get('/api/routes', async (req, res) => {
   res.json(data);
 });
 
-const PORT = process.env.PORT || 5000;
-server.listen(PORT, () => {
-  console.log(`Transit Telemetry Server running on port ${PORT}`);
-});
+if (require.main === module) {
+  const server = http.createServer(app);
+  io = new Server(server, {
+    cors: {
+      origin: '*',
+      methods: ['GET', 'POST'],
+    },
+  });
+
+  transitHandler(io);
+  startTripCleanupJob(io);
+
+  const PORT = process.env.PORT || 5000;
+  server.listen(PORT, () => {
+    console.log(`Transit Telemetry Server running on port ${PORT}`);
+  });
+}
+
+module.exports = app;
