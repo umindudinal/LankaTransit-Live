@@ -1,4 +1,19 @@
-# LankaTransit Live — Commuter Crowd Tracker
+# LankaTransit Live - Commuter Crowd Tracker
+
+![React 19](https://img.shields.io/badge/React_19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
+![Vite 8](https://img.shields.io/badge/Vite_8-646CFF?style=for-the-badge&logo=vite&logoColor=white)
+![Tailwind CSS 4](https://img.shields.io/badge/Tailwind_CSS_4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
+![Leaflet](https://img.shields.io/badge/Leaflet-199900?style=for-the-badge&logo=leaflet&logoColor=white)
+![PWA](https://img.shields.io/badge/PWA-5A0FC8?style=for-the-badge&logo=pwa&logoColor=white)
+![Socket.IO 4](https://img.shields.io/badge/Socket.IO_4-010101?style=for-the-badge&logo=socketdotio&logoColor=white)
+![Axios](https://img.shields.io/badge/Axios-5A29E4?style=for-the-badge&logo=axios&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)
+![Express 5](https://img.shields.io/badge/Express_5-000000?style=for-the-badge&logo=express&logoColor=white)
+![Supabase](https://img.shields.io/badge/Supabase-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)
+![PostgreSQL PostGIS](https://img.shields.io/badge/PostgreSQL_%2B_PostGIS-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
+![OpenStreetMap](https://img.shields.io/badge/OpenStreetMap-7EBC6F?style=for-the-badge&logo=openstreetmap&logoColor=white)
+![ESLint 10](https://img.shields.io/badge/ESLint_10-4B32C3?style=for-the-badge&logo=eslint&logoColor=white)
+![Vercel](https://img.shields.io/badge/Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)
 
 **LankaTransit Live** is a real-time, crowdsourced public transit radar and crowd-density tracking platform built for Sri Lankan (Colombo district) bus corridors. Instead of relying on dedicated onboard GPS hardware, passengers inside a bus share live location telemetry and cabin occupancy reports from a mobile-first **Progressive Web App (PWA)**, enabling waiting commuters to view live bus positions, approaching ETAs, and crowd levels in real time.
 
@@ -13,7 +28,7 @@
 - [Project Structure](#project-structure)
 - [Getting Started](#getting-started)
 - [API & WebSocket Reference](#api--websocket-reference)
-- [Production & PWA Notes](#production--pwa-notes)
+- [Deployment & PWA Notes](#deployment--pwa-notes)
 
 ---
 
@@ -21,10 +36,11 @@
 
 ```mermaid
 flowchart LR
-    PWA["Web PWA (React + Vite + Leaflet)"] <-->|"REST & Socket.IO"| API["Telemetry Server (Node.js + Express 5)"]
+    PWA["Web PWA (React 19 + Vite 8 + Leaflet)"] <-->|"REST & Socket.IO"| API["Telemetry Server (Node.js + Express 5)"]
     API -->|"PostGIS Queries & Telemetry"| DB[("Supabase / PostgreSQL + PostGIS")]
     PWA -->|"Road Geometry"| OSRM["OSRM Routing API"]
     PWA -->|"Map Tiles"| OSM["OpenStreetMap"]
+    SEED["OSM Importer (importOsmBusStops.js)"] -->|"Overpass API + OSRM"| DB
 ```
 
 ### How Crowdsourced Tracking Works
@@ -47,7 +63,7 @@ flowchart LR
 
 - **Mobile-First Installable PWA:** Includes `manifest.webmanifest`, PNG app icons (`192x192`, `512x512`, `180x180`), and a Service Worker (`sw.js`) for app-shell caching, offline resilience, and notification clicks.
 - **Bilingual UI (`EN` / `සිං`):** Instant language toggle across map controls, ETA cards, crowd levels, and onboarding flows.
-- **Live Map Radar:** OpenStreetMap tiles with OSRM road-aligned route polylines, custom SVG bus markers with live crowd indicator dots, route filter pills, nearest-stop GPS detection, and browser arrival alerts (`<= 3 min`).
+- **Live Map Radar:** OpenStreetMap tiles with OSRM road-aligned route polylines (waypoint-sampled), custom SVG bus markers with live crowd indicator dots, route dropdown selector, instant bus-stop autocomplete search (`StopSearchBar`), nearest-stop GPS detection, and browser arrival alerts (`<= 3 min`).
 - **Onboard Live Sharing & Wake Lock:** Browser `Geolocation.watchPosition` telemetry streaming paired with the **Screen Wake Lock API** so the screen stays awake while sharing.
 - **4-Tier Crowd Voting:** Commuters report cabin occupancy as `LOW`, `MODERATE`, `HIGH`, or `PACKED`; the server computes the dominant vote over the last **15 minutes** and broadcasts `crowd_update`.
 - **QR Sticker Deep-Linking:** Opening the PWA with `?route=138&bus=WP-NB-4521` opens the **Onboard** tab pre-filled for one-tap bus check-in.
@@ -56,26 +72,54 @@ flowchart LR
 
 ## Covered Colombo Bus Routes
 
-| Route | Corridor | Key Terminals |
-| :---: | :--- | :--- |
-| **100** | Galle Road | Pettah – Panadura |
-| **120** | Horana Road (B84) | Colombo (Pettah) – Horana |
-| **138** | High-Level Road (A4) | Homagama – Pettah |
-| **154** | Baseline / Galle Road | Kiribathgoda – Angulana |
-| **174** | Thalawathugoda Road | Borella – Kottawa |
-| **177** | New Kandy Road | Kaduwela – Kollupitiya |
-| **190** | Malabe / Low-Level Connector | Pettah – Meegoda |
-| **255** | Piliyandala Road | Kottawa – Mount Lavinia |
+| Route | Corridor | Key Terminals | Seeded Stops |
+| :---: | :--- | :--- | :---: |
+| **100** | Galle Road | Pettah – Panadura | 47 |
+| **120** | Horana Road (B84) | Colombo (Pettah) – Horana | 16 |
+| **138** | High-Level Road (A4) | Homagama – Pettah | 32 |
+| **154** | Baseline / Galle Road | Kiribathgoda – Angulana | 39 |
+| **174** | Thalawathugoda Road | Borella – Kottawa | 13 |
+| **177** | New Kandy Road | Kaduwela – Kollupitiya | 27 |
+| **190** | Malabe / Low-Level Connector | Pettah – Meegoda | 31 |
+| **255** | Piliyandala Road | Kottawa – Mount Lavinia | 25 |
 
 ---
 
 ## Tech Stack
 
-| Layer | Technologies |
-| :--- | :--- |
-| **Web PWA (`web_dashboard`)** | React 19, Vite 8, Tailwind CSS v4, React Leaflet, Leaflet, Socket.IO Client, Axios, Lucide React |
-| **Backend (`backend`)** | Node.js, Express 5, Socket.IO 4, Supabase JS (`@supabase/supabase-js`), Geolib, dotenv |
-| **Database** | Supabase (PostgreSQL + PostGIS `SRID=4326` geometry + `get_route_stations` RPC) |
+### Frontend & PWA (`web_dashboard`)
+- **UI Framework:** React 19 (`react`, `react-dom`), JavaScript (ES Modules)
+- **Build Tool & Dev Server:** Vite 8 (`vite`, `@vitejs/plugin-react`)
+- **Styling & Icons:** Tailwind CSS v4 (`tailwindcss`, `@tailwindcss/vite`), Lucide React (`lucide-react`), Google Fonts (`Plus Jakarta Sans`, `Noto Sans Sinhala`)
+- **Maps & Geospatial UI:** Leaflet (`leaflet`), React Leaflet (`react-leaflet`), Haversine distance utility (`src/utils/geo.js`)
+- **Networking & Real-Time:** Socket.IO Client (`socket.io-client`), Axios (`axios`)
+- **Browser & PWA Platform APIs:**
+  - Service Worker API (`public/sw.js`) & Web App Manifest (`public/manifest.webmanifest`)
+  - `BeforeInstallPrompt` & Standalone Detection (`usePwaInstall.js`)
+  - Geolocation API (`getCurrentPosition`, `watchPosition`)
+  - Screen Wake Lock API (`navigator.wakeLock`)
+  - Web Notifications API & `localStorage`
+
+### Backend & Real-Time Engine (`backend`)
+- **Runtime & Framework:** Node.js (CommonJS), Express 5 (`express`)
+- **Real-Time WebSockets:** Socket.IO 4 (`socket.io`)
+- **Geospatial Processing:** Geolib (`geolib`) + custom equirectangular polyline projection (`importOsmBusStops.js`)
+- **Database SDK & Middleware:** Supabase JS (`@supabase/supabase-js`), CORS (`cors`), `dotenv`
+- **Dev Tooling:** Nodemon (`nodemon`), `socket.io-client` (for simulation)
+
+### Database & Spatial Storage
+- **Platform:** Supabase (Managed PostgreSQL)
+- **Spatial Extension:** PostGIS (`SRID=4326` `POINT` geometry, `ST_SetSRID`, `ST_MakePoint`, `get_route_stations` RPC)
+
+### Maps, Routing & Open Data Services
+- **Map Tiles:** OpenStreetMap (`tile.openstreetmap.org`)
+- **Road Routing Geometry:** OSRM (`router.project-osrm.org`)
+- **Stop Data Extraction:** OpenStreetMap Overpass API (`overpass-api.de`, `highway=bus_stop` & `amenity=bus_station` nodes)
+
+### Code Quality & Deployment
+- **Linting:** ESLint 10 (`eslint`, `@eslint/js`, `eslint-plugin-react-hooks`, `eslint-plugin-react-refresh`)
+- **Frontend Hosting:** Vercel (`web_dashboard/vercel.json` with SPA rewrites & PWA cache headers)
+- **Backend Hosting:** Persistent Node.js host (`npm start` + `GET /health` for Render / Railway / Fly.io)
 
 ---
 
@@ -92,11 +136,12 @@ Commuter Crowd Tracker/
 │   ├── sql/
 │   │   └── seed_colombo_routes.sql     # Idempotent PostGIS seed for routes 100, 154, 174, 190, 255
 │   └── src/
-│       ├── server.js                   # Express REST API + Socket.IO initialization
+│       ├── server.js                   # Express REST API, /health, & Socket.IO initialization
 │       ├── config/
 │       │   └── supabase.js             # Supabase client setup
 │       ├── scripts/
-│       │   └── seedColomboRoutes.js    # Node.js route/station seeder
+│       │   ├── seedColomboRoutes.js    # Node.js route/station seeder
+│       │   └── importOsmBusStops.js    # OSM Overpass + OSRM intermediate bus-halt importer
 │       ├── services/
 │       │   ├── etaCalculator.js        # Next-stop & approaching-bus ETA calculation
 │       │   ├── telemetryAggregator.js  # 45s TTL + 300m outlier filtering
@@ -105,6 +150,7 @@ Commuter Crowd Tracker/
 │           └── transitHandler.js       # Socket.IO handlers (ping, check-in, crowd vote)
 └── web_dashboard/
     ├── .env.example
+    ├── vercel.json                     # Vercel SPA rewrites & PWA Service Worker headers
     ├── index.html
     ├── package.json
     ├── vite.config.js
@@ -120,7 +166,8 @@ Commuter Crowd Tracker/
         ├── index.css
         ├── main.jsx                    # Service Worker registration in production
         ├── components/
-        │   └── CommuterCheckInPanel.jsx
+        │   ├── CommuterCheckInPanel.jsx
+        │   └── StopSearchBar.jsx       # Instant bus-stop autocomplete search
         ├── hooks/
         │   └── usePwaInstall.js
         ├── i18n/
@@ -158,10 +205,12 @@ SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_ANON_KEY=your-supabase-anon-key
 ```
 
-Seed the additional Colombo routes (`100`, `154`, `174`, `190`, `255`) into Supabase if needed:
+Seed the Colombo routes (`100`, `154`, `174`, `190`, `255`) and optionally import all intermediate bus halts from OpenStreetMap:
 
 ```bash
 node src/scripts/seedColomboRoutes.js
+node src/scripts/importOsmBusStops.js          # Dry-run preview
+node src/scripts/importOsmBusStops.js --apply  # Write stops to Supabase
 ```
 
 *(Alternatively, execute [backend/sql/seed_colombo_routes.sql](backend/sql/seed_colombo_routes.sql) in the Supabase SQL Editor.)*
@@ -169,7 +218,8 @@ node src/scripts/seedColomboRoutes.js
 Start the backend server:
 
 ```bash
-npm run dev
+npm run dev    # Development (nodemon)
+npm start      # Production (node src/server.js)
 ```
 
 ### 2. Configure & Run the Web PWA
@@ -208,6 +258,7 @@ npm run preview
 
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
+| `GET` | `/health` | Health check (`{ status: "ok" }`) for deployment platforms |
 | `GET` | `/api/trips` | List all `ACTIVE` trips joined with route details |
 | `POST` | `/api/trips/board` | Match rider to an active trip (by plate or within `250m`) or start a new trip |
 | `GET` | `/api/routes` | List all transit routes ordered by `route_code` |
@@ -230,8 +281,9 @@ npm run preview
 
 ---
 
-## Production & PWA Notes
+## Deployment & PWA Notes
 
+- **Split Hosting Recommended:** Deploy `web_dashboard` on **Vercel** (`Root Directory: web_dashboard`, `VITE_API_URL` set to your backend HTTPS URL) and deploy `backend` on a persistent Node.js host supporting WebSockets such as **Render** or **Railway** (`Root Directory: backend`, `Start Command: npm start`, `Health Check Path: /health`).
 - **HTTPS Required:** Browser Geolocation (`watchPosition`), Service Worker registration (`sw.js`), Screen Wake Lock, and Web Notifications require HTTPS in production (`localhost` is exempt for local testing).
-- **Supabase RLS Policies:** Ensure Row Level Security policies on `active_trips` and `crowd_votes` permit the operations required by the backend service/key (`SELECT`, `INSERT`, `UPDATE`).
+- **Supabase RLS Policies:** Ensure Row Level Security policies on `active_trips`, `crowd_votes`, `routes`, and `stations` permit the required operations.
 - **Environment Security:** Never commit `.env` files containing live keys; use `.env.example` templates for configuration.
