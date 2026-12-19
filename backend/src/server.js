@@ -20,6 +20,7 @@ const {
 const {
   processTelemetryPing,
   processCrowdVote,
+  syncTripAfterCheckout,
 } = require('./services/transitService');
 const {
   DIRECTIONS,
@@ -133,12 +134,18 @@ app.post('/api/trips/:tripId/vote', async (req, res) => {
 });
 
 app.post('/api/trips/:tripId/checkout', async (req, res) => {
-  const { tripId } = req.params;
-  const { sessionId } = req.body || {};
-  if (sessionId) {
-    await removeCommuterFromTrip(tripId, sessionId);
+  try {
+    const { tripId } = req.params;
+    const { sessionId } = req.body || {};
+    if (sessionId) {
+      await removeCommuterFromTrip(tripId, sessionId);
+      const updated = await syncTripAfterCheckout(tripId);
+      io?.to(`trip_${tripId}`).emit('telemetry_update', updated);
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
-  res.json({ ok: true });
 });
 
 // Active trips list with direction & next-station ETA

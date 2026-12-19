@@ -322,9 +322,9 @@ export default function LiveMapPage() {
           t.id === payload.tripId
             ? {
                 ...t,
-                current_lat: payload.lat,
-                current_lng: payload.lng,
-                current_speed_kmh: payload.speed,
+                current_lat: payload.lat ?? t.current_lat,
+                current_lng: payload.lng ?? t.current_lng,
+                current_speed_kmh: payload.speed ?? t.current_speed_kmh,
                 active_commuters_count: payload.commuterCount ?? t.active_commuters_count,
                 eta: payload.eta ?? t.eta,
               }
@@ -1055,6 +1055,7 @@ export default function LiveMapPage() {
           <CommuterCheckInPanel
             trips={trips}
             routes={routes}
+            stationsByRoute={stationsByRoute}
             initialRouteCode={qrParams.route}
             initialBusId={qrParams.bus}
             initialDirection={qrParams.dir}
@@ -1287,6 +1288,7 @@ export default function LiveMapPage() {
             <CommuterCheckInPanel
               trips={trips}
               routes={routes}
+              stationsByRoute={stationsByRoute}
               initialRouteCode={qrParams.route}
               initialBusId={qrParams.bus}
               initialDirection={qrParams.dir}

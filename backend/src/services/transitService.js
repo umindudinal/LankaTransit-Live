@@ -1,14 +1,114 @@
 const geolib = require('geolib');
 const supabase = require('../config/supabase');
-const { recordAndAggregateTelemetry } = require('./telemetryAggregator');
+const {
+  recordAndAggregateTelemetry,
+  getRemainingAggregatedTelemetry,
+  removeCommuterFromTrip,
+} = require('./telemetryAggregator');
 const { calculateNextStationETA } = require('./etaCalculator');
+const { getRouteGeometry } = require('./routeGeometryService');
 const { getTripDirection } = require('./directionHelper');
 
 const VALID_CROWD_LEVELS = new Set(['LOW', 'MODERATE', 'HIGH', 'PACKED']);
 const MAX_VOTE_PROXIMITY_METERS = 500;
+const AUTO_CHECKOUT_GEOFENCE_METERS = 250;
 const VOTE_RATE_LIMIT_MINUTES = 15;
 const VOTE_RATE_LIMIT_MS = VOTE_RATE_LIMIT_MINUTES * 60 * 1000;
 const tripMetaCache = new Map();
+
+function toGeolibPoint(pt) {
+  if (Array.isArray(pt) && pt.length >= 2) {
+    const [latitude, longitude] = pt;
+    if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
+      return { latitude, longitude };
+    }
+    return null;
+  }
+  if (pt && Number.isFinite(pt.lat) && Number.isFinite(pt.lng)) {
+    return { latitude: pt.lat, longitude: pt.lng };
+  }
+  return null;
+}
+
+function getDistanceToPolylineMeters(lat, lng, points) {
+  if (!Array.isArray(points) || points.length < 2) return null;
+
+  const target = { latitude: lat, longitude: lng };
+  let minDistance = Infinity;
+
+  for (let i = 0; i < points.length - 1; i++) {
+    const startPt = toGeolibPoint(points[i]);
+    const endPt = toGeolibPoint(points[i + 1]);
+    if (!startPt || !endPt) continue;
+
+    const segDist = geolib.getDistanceFromLine(target, startPt, endPt);
+    if (Number.isFinite(segDist) && segDist < minDistance) {
+      minDistance = segDist;
+    }
+  }
+
+  return Number.isFinite(minDistance) ? Math.round(minDistance) : null;
+}
+
+async function getDistanceToRouteMeters(routeId, lat, lng) {
+  if (!routeId) return null;
+  try {
+    const geom = await getRouteGeometry(routeId);
+    if (!geom) return null;
+    const points =
+      Array.isArray(geom.roadGeometry) && geom.roadGeometry.length >= 2
+        ? geom.roadGeometry
+        : geom.stations || [];
+    return getDistanceToPolylineMeters(lat, lng, points);
+  } catch (err) {
+    console.warn(`Route geofence lookup failed for route ${routeId}:`, err.message);
+    return null;
+  }
+}
+
+async function syncTripAfterCheckout(tripId) {
+  const remaining = await getRemainingAggregatedTelemetry(tripId);
+  const updatePayload =
+    remaining.commuterCount > 0 && remaining.lat != null && remaining.lng != null
+      ? {
+          current_lat: remaining.lat,
+          current_lng: remaining.lng,
+          current_speed_kmh: remaining.speed,
+          active_commuters_count: remaining.commuterCount,
+          last_updated: new Date().toISOString(),
+        }
+      : {
+          active_commuters_count: 0,
+        };
+
+  await supabase.from('active_trips').update(updatePayload).eq('id', tripId);
+
+  const meta = await getTripMeta(tripId);
+  let eta = null;
+  if (
+    meta?.routeId &&
+    remaining.commuterCount > 0 &&
+    remaining.lat != null &&
+    remaining.lng != null
+  ) {
+    eta = await calculateNextStationETA(
+      meta.routeId,
+      remaining.lat,
+      remaining.lng,
+      remaining.speed,
+      meta.direction
+    );
+  }
+
+  return {
+    tripId,
+    commuterCount: remaining.commuterCount,
+    lat: remaining.lat,
+    lng: remaining.lng,
+    speed: remaining.speed,
+    eta,
+  };
+}
 
 function createValidationError(message, statusCode, code, extra = {}) {
   const err = new Error(message);
@@ -40,16 +140,36 @@ async function getTripMeta(tripId) {
 }
 
 async function processTelemetryPing({ tripId, sessionId, lat, lng, speed = 0 }) {
+  const safeSession = sessionId || 'web';
+  const meta = await getTripMeta(tripId);
+
+  if (meta?.routeId) {
+    const distanceFromRouteMeters = await getDistanceToRouteMeters(meta.routeId, lat, lng);
+    if (
+      distanceFromRouteMeters !== null &&
+      distanceFromRouteMeters > AUTO_CHECKOUT_GEOFENCE_METERS
+    ) {
+      await removeCommuterFromTrip(tripId, safeSession);
+      const remainingState = await syncTripAfterCheckout(tripId);
+      return {
+        ...remainingState,
+        autoCheckedOut: true,
+        reason: 'OFF_ROUTE',
+        distanceFromRouteMeters,
+        maxRouteDistanceMeters: AUTO_CHECKOUT_GEOFENCE_METERS,
+      };
+    }
+  }
+
   const aggregated = await recordAndAggregateTelemetry({
     tripId,
-    sessionId: sessionId || 'web',
+    sessionId: safeSession,
     lat,
     lng,
     speed,
   });
   if (!aggregated) return null;
 
-  const meta = await getTripMeta(tripId);
   let etaInfo = null;
   if (meta?.routeId) {
     etaInfo = await calculateNextStationETA(
@@ -228,8 +348,12 @@ async function processCrowdVote({ tripId, sessionId, crowdLevel, lat, lng }) {
 module.exports = {
   VALID_CROWD_LEVELS,
   MAX_VOTE_PROXIMITY_METERS,
+  AUTO_CHECKOUT_GEOFENCE_METERS,
   VOTE_RATE_LIMIT_MINUTES,
   VOTE_RATE_LIMIT_MS,
+  getDistanceToPolylineMeters,
+  getDistanceToRouteMeters,
+  syncTripAfterCheckout,
   processTelemetryPing,
   processCrowdVote,
 };

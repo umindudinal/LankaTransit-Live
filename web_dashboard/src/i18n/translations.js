@@ -63,6 +63,8 @@ export const translations = {
       `You already voted on this bus. Please wait ${mins} min before voting again.`,
     voteCooldownActive: (mins) =>
       `Vote recorded for this bus. Next vote available in ${mins} min.`,
+    autoCheckedOutNotice: (dist, max) =>
+      `Automatically checked out: you moved ${dist}m off the bus route (limit ${max}m).`,
     crowd: {
       LOW: { label: 'Seats Free', sub: 'Plenty of seats' },
       MODERATE: { label: 'Standing', sub: 'Some standing room' },
@@ -134,6 +136,8 @@ export const translations = {
       `ඔබ දැනටමත් මෙම බස් රථයට vote කර ඇත. නැවත vote කිරීමට විනාඩි ${mins}ක් රැඳී සිටින්න.`,
     voteCooldownActive: (mins) =>
       `ඔබගේ vote එක ලියාපදිංචි විය. මෙම බස් රථයට නැවත vote කළ හැක්කේ විනාඩි ${mins}කින්.`,
+    autoCheckedOutNotice: (dist, max) =>
+      `ඔබ බස් මාර්ගයෙන් මීටර් ${dist}ක් ඈතට ගිය නිසා (සීමාව මීටර් ${max}) ස්වයංක්‍රීයව check-out කරන ලදී.`,
     crowd: {
       LOW: { label: 'අඩුයි', sub: 'ආසන තිබේ' },
       MODERATE: { label: 'සාමාන්‍ය', sub: 'සිටගෙන යා හැක' },

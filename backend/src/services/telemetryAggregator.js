@@ -149,6 +149,34 @@ async function recordAndAggregateTelemetry({ tripId, sessionId, lat, lng, speed 
   };
 }
 
+async function getRemainingAggregatedTelemetry(tripId) {
+  const cutoffIso = new Date(Date.now() - PING_TTL_MS).toISOString();
+  const { data: recentRows, error } = await supabase
+    .from('trip_pings')
+    .select('lat, lng, speed')
+    .eq('trip_id', tripId)
+    .gte('pinged_at', cutoffIso);
+
+  if (!error && recentRows) {
+    if (recentRows.length === 0) {
+      const mem = calculateAggregatedTelemetry(tripId);
+      return mem || { commuterCount: 0, lat: null, lng: null, speed: null };
+    }
+    const validPings = recentRows.map((row) => ({
+      latitude: row.lat,
+      longitude: row.lng,
+      speed: row.speed || 0,
+    }));
+    return {
+      ...aggregateValidPings(validPings),
+      storage: 'supabase',
+    };
+  }
+
+  const mem = calculateAggregatedTelemetry(tripId);
+  return mem || { commuterCount: 0, lat: null, lng: null, speed: null };
+}
+
 async function removeCommuterFromTrip(tripId, sessionId) {
   removeCommuter(tripId, sessionId);
   if (!tripId || !sessionId) return;
@@ -186,6 +214,7 @@ module.exports = {
   calculateAggregatedTelemetry,
   aggregateValidPings,
   recordAndAggregateTelemetry,
+  getRemainingAggregatedTelemetry,
   removeCommuterFromTrip,
   purgePingsForTrips,
 };

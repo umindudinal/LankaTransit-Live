@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { API_BASE_URL } from '../config';
 import { getCommuterSessionId } from '../utils/session';
+import { getDistanceToPolylineMeters } from '../utils/geo';
 
 const CROWD_LEVELS = [
   {
@@ -43,6 +44,8 @@ const CROWD_LEVELS = [
 ];
 
 const PING_THROTTLE_MS = 3000;
+const AUTO_CHECKOUT_GEOFENCE_METERS = 250;
+const OFF_ROUTE_CONSECUTIVE_LIMIT = 2;
 const VOTE_COOLDOWNS_STORAGE_KEY = 'lankatransit_vote_cooldowns';
 
 function readVoteCooldowns() {
@@ -95,6 +98,7 @@ function applyTripCooldown(prev, tripId, nextVoteAtIso, crowdLevel) {
 export default function CommuterCheckInPanel({
   trips,
   routes = [],
+  stationsByRoute = {},
   initialRouteCode = '',
   initialBusId = '',
   initialDirection = '',
@@ -116,6 +120,7 @@ export default function CommuterCheckInPanel({
   const [wakeLockActive, setWakeLockActive] = useState(false);
   const [currentSpeed, setCurrentSpeed] = useState(null);
   const [matchNotice, setMatchNotice] = useState('');
+  const [autoCheckoutNotice, setAutoCheckoutNotice] = useState('');
   const [selectedCrowd, setSelectedCrowd] = useState(null);
   const [voteCooldowns, setVoteCooldowns] = useState(() => readVoteCooldowns());
   const [nowTs, setNowTs] = useState(() => Date.now());
@@ -128,7 +133,18 @@ export default function CommuterCheckInPanel({
   const checkedInTripRef = useRef(null);
   const lastPingSentAtRef = useRef(0);
   const latestCoordsRef = useRef(null);
+  const offRouteStreakRef = useRef(0);
+  const stationsByRouteRef = useRef(stationsByRoute);
+  const tripsRef = useRef(trips);
   const sessionIdRef = useRef(getCommuterSessionId());
+
+  useEffect(() => {
+    stationsByRouteRef.current = stationsByRoute;
+  }, [stationsByRoute]);
+
+  useEffect(() => {
+    tripsRef.current = trips;
+  }, [trips]);
 
   const matchedRouteFromQuery = initialRouteCode
     ? routes.find((r) => String(r.route_code) === String(initialRouteCode))?.id
@@ -200,22 +216,46 @@ export default function CommuterCheckInPanel({
     setWakeLockActive(false);
   };
 
-  const stopSharing = async () => {
+  const getRoutePointsForTrip = (tripId, fallbackRouteId) => {
+    const tripObj = tripsRef.current.find((tr) => tr.id === tripId);
+    const routeId = tripObj?.route_id || fallbackRouteId;
+    if (!routeId) return [];
+    const routeData = stationsByRouteRef.current?.[routeId];
+    if (!routeData) return [];
+    return Array.isArray(routeData.roadGeometry) && routeData.roadGeometry.length >= 2
+      ? routeData.roadGeometry
+      : routeData.stations || [];
+  };
+
+  const stopSharing = async ({ autoGeofence = false, distanceMeters = null } = {}) => {
     if (watchIdRef.current !== null && 'geolocation' in navigator) {
       navigator.geolocation.clearWatch(watchIdRef.current);
       watchIdRef.current = null;
     }
+    offRouteStreakRef.current = 0;
+
     if (checkedInTripRef.current) {
+      const leavingTripId = checkedInTripRef.current;
+      checkedInTripRef.current = null;
       axios
-        .post(`${API_BASE_URL}/api/trips/${checkedInTripRef.current}/checkout`, {
+        .post(`${API_BASE_URL}/api/trips/${leavingTripId}/checkout`, {
           sessionId: sessionIdRef.current,
         })
         .catch(() => {});
-      checkedInTripRef.current = null;
     }
     await releaseWakeLock();
     setIsCheckedIn(false);
     setCurrentSpeed(null);
+
+    if (autoGeofence) {
+      setMatchNotice('');
+      setAutoCheckoutNotice(
+        t.autoCheckedOutNotice(
+          distanceMeters ?? AUTO_CHECKOUT_GEOFENCE_METERS,
+          AUTO_CHECKOUT_GEOFENCE_METERS
+        )
+      );
+    }
   };
 
   useEffect(() => {
@@ -249,22 +289,58 @@ export default function CommuterCheckInPanel({
         speed: speedKmh,
         sessionId: sessionIdRef.current,
       });
+      if (res.data?.autoCheckedOut) {
+        await stopSharing({
+          autoGeofence: true,
+          distanceMeters: res.data.distanceFromRouteMeters,
+        });
+        if (res.data.commuterCount != null) {
+          onTelemetrySent?.({
+            tripId,
+            commuterCount: res.data.commuterCount,
+          });
+        }
+        return res.data;
+      }
       onTelemetrySent?.(res.data);
+      return res.data;
     } catch (err) {
       console.error('GPS ping failed:', err.message);
+      return null;
     }
   };
 
-  const startLiveGpsWatch = async (tripId) => {
+  const startLiveGpsWatch = async (tripId, routeIdOverride = '') => {
     checkedInTripRef.current = tripId;
+    offRouteStreakRef.current = 0;
+    setAutoCheckoutNotice('');
     await acquireWakeLock();
     setIsCheckedIn(true);
 
     watchIdRef.current = navigator.geolocation.watchPosition(
       (position) => {
-        const { latitude, longitude, speed } = position.coords;
+        if (checkedInTripRef.current !== tripId) return;
+
+        const { latitude, longitude, speed, accuracy } = position.coords;
         const speedKmh =
           speed !== null && speed > 0 ? Math.round(speed * 3.6 * 10) / 10 : 0;
+
+        const routePoints = getRoutePointsForTrip(tripId, routeIdOverride || effectiveRouteId);
+        const hasReliableFix = !Number.isFinite(accuracy) || accuracy <= 150;
+        if (hasReliableFix && routePoints.length >= 2) {
+          const distToRoute = getDistanceToPolylineMeters(latitude, longitude, routePoints);
+          if (distToRoute !== null && distToRoute > AUTO_CHECKOUT_GEOFENCE_METERS) {
+            offRouteStreakRef.current += 1;
+            if (offRouteStreakRef.current >= OFF_ROUTE_CONSECUTIVE_LIMIT) {
+              stopSharing({
+                autoGeofence: true,
+                distanceMeters: distToRoute,
+              });
+            }
+            return;
+          }
+        }
+        offRouteStreakRef.current = 0;
 
         latestCoordsRef.current = {
           lat: latitude,
@@ -294,6 +370,7 @@ export default function CommuterCheckInPanel({
   const handleAutoBoard = () => {
     setErrorMsg('');
     setMatchNotice('');
+    setAutoCheckoutNotice('');
 
     if (!effectiveRouteId || !('geolocation' in navigator)) {
       setErrorMsg('Location access is required to locate your bus.');
@@ -337,8 +414,10 @@ export default function CommuterCheckInPanel({
             updatedAt: Date.now(),
           };
           lastPingSentAtRef.current = Date.now();
-          await sendPingRequest(trip.id, latitude, longitude, speedKmh);
-          await startLiveGpsWatch(trip.id);
+          const pingResult = await sendPingRequest(trip.id, latitude, longitude, speedKmh);
+          if (!pingResult?.autoCheckedOut) {
+            await startLiveGpsWatch(trip.id, effectiveRouteId);
+          }
         } catch (err) {
           setErrorMsg(err.response?.data?.error || err.message);
         } finally {
@@ -356,6 +435,7 @@ export default function CommuterCheckInPanel({
   const handleToggleCheckIn = async () => {
     setErrorMsg('');
     setMatchNotice('');
+    setAutoCheckoutNotice('');
 
     if (isCheckedIn) {
       await stopSharing();
@@ -615,6 +695,13 @@ export default function CommuterCheckInPanel({
           <div className="text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
             <span>{matchNotice}</span>
+          </div>
+        )}
+
+        {autoCheckoutNotice && (
+          <div className="text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 px-3 py-2 rounded-xl flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
+            <span>{autoCheckoutNotice}</span>
           </div>
         )}
 

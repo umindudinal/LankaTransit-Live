@@ -1,7 +1,11 @@
-const { removeCommuter } = require('../services/telemetryAggregator');
+const {
+  removeCommuter,
+  removeCommuterFromTrip,
+} = require('../services/telemetryAggregator');
 const {
   processTelemetryPing,
   processCrowdVote,
+  syncTripAfterCheckout,
 } = require('../services/transitService');
 
 module.exports = (io) => {
@@ -26,6 +30,10 @@ module.exports = (io) => {
           lng,
           speed,
         });
+        if (result?.autoCheckedOut) {
+          socket.tripId = null;
+          socket.emit('auto_checked_out', result);
+        }
         if (result) {
           io.to(`trip_${tripId}`).emit('telemetry_update', result);
         }
@@ -57,9 +65,11 @@ module.exports = (io) => {
       }
     });
 
-    socket.on('disconnect', () => {
+    socket.on('disconnect', async () => {
       if (socket.tripId) {
         removeCommuter(socket.tripId, socket.id);
+        await removeCommuterFromTrip(socket.tripId, socket.id).catch(() => {});
+        await syncTripAfterCheckout(socket.tripId).catch(() => {});
       }
       console.log(`Client disconnected: ${socket.id}`);
     });
