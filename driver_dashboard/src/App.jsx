@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import DriverHeader from './components/DriverHeader';
 import PwaInstallBanner from './components/PwaInstallBanner';
 import { usePwaInstall } from './hooks/usePwaInstall';
 import { translations } from './i18n/translations';
-import DriverAuthPage from './pages/DriverAuthPage';
 import DriverDashboardPage from './pages/DriverDashboardPage';
+import DriverLoginPage from './pages/DriverLoginPage';
+import DriverRegisterPage from './pages/DriverRegisterPage';
 import { fetchDriverConfig, fetchRoutes } from './services/driverApi';
 import { readDriverSession, writeDriverSession } from './utils/driverSession';
 
@@ -67,41 +69,84 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
-      <DriverHeader
-        t={t}
-        isOnline={isOnline}
-        lang={lang}
-        onToggleLanguage={toggleLanguage}
-      />
-
-      <main className="max-w-lg w-full mx-auto p-4 pb-10 flex flex-col gap-3.5">
-        <PwaInstallBanner
+    <BrowserRouter>
+      <div className="min-h-screen bg-slate-50 flex flex-col">
+        <DriverHeader
           t={t}
-          canInstall={canInstall}
-          onInstall={promptInstall}
-          showIosHint={isIosSafariHint && !iosHintDismissed}
-          onDismissIosHint={() => setIosHintDismissed(true)}
+          isOnline={isOnline}
+          lang={lang}
+          onToggleLanguage={toggleLanguage}
         />
 
-        {!driverSession ? (
-          <DriverAuthPage
+        <main className="max-w-lg w-full mx-auto p-4 pb-10 flex flex-col gap-3.5">
+          <PwaInstallBanner
             t={t}
-            routes={routes}
-            allowSelfRegister={allowSelfRegister}
-            initialErrorMsg={routesError}
-            onAuthenticated={handleUpdateSession}
+            canInstall={canInstall}
+            onInstall={promptInstall}
+            showIosHint={isIosSafariHint && !iosHintDismissed}
+            onDismissIosHint={() => setIosHintDismissed(true)}
           />
-        ) : (
-          <DriverDashboardPage
-            t={t}
-            routes={routes}
-            driverSession={driverSession}
-            onUpdateSession={handleUpdateSession}
-            onLogout={() => handleUpdateSession(null)}
-          />
-        )}
-      </main>
-    </div>
+
+          <Routes>
+            <Route
+              path="/login"
+              element={
+                driverSession ? (
+                  <Navigate to="/home" replace />
+                ) : (
+                  <DriverLoginPage
+                    t={t}
+                    allowSelfRegister={allowSelfRegister}
+                    initialErrorMsg={routesError}
+                    onAuthenticated={handleUpdateSession}
+                  />
+                )
+              }
+            />
+
+            <Route
+              path="/register"
+              element={
+                driverSession ? (
+                  <Navigate to="/home" replace />
+                ) : (
+                  <DriverRegisterPage
+                    t={t}
+                    routes={routes}
+                    allowSelfRegister={allowSelfRegister}
+                    initialErrorMsg={routesError}
+                    onAuthenticated={handleUpdateSession}
+                  />
+                )
+              }
+            />
+
+            <Route
+              path="/home"
+              element={
+                driverSession ? (
+                  <DriverDashboardPage
+                    t={t}
+                    routes={routes}
+                    driverSession={driverSession}
+                    onUpdateSession={handleUpdateSession}
+                    onLogout={() => handleUpdateSession(null)}
+                  />
+                ) : (
+                  <Navigate to="/login" replace />
+                )
+              }
+            />
+
+            <Route
+              path="*"
+              element={
+                <Navigate to={driverSession ? '/home' : '/login'} replace />
+              }
+            />
+          </Routes>
+        </main>
+      </div>
+    </BrowserRouter>
   );
 }

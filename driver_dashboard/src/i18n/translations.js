@@ -18,6 +18,16 @@ export const translations = {
     platePlaceholder: 'e.g. WP NB-4521',
     driverAuthRegisterTab: 'Register Bus',
     driverAuthLoginTab: 'Driver Login',
+    driverLoginPageTitle: 'Driver Sign In',
+    driverLoginPageSub:
+      'Enter your registered bus plate number and PIN to open the driver home console.',
+    driverNoAccountPrompt: 'New bus not registered yet?',
+    driverGoToRegister: 'Register your bus',
+    driverRegisterPageTitle: 'Register Your Bus',
+    driverRegisterPageSub:
+      'Register your bus once with a strong PIN to run verified live GPS trips and download your passenger QR sticker.',
+    driverHaveAccountPrompt: 'Already registered a bus?',
+    driverGoToLogin: 'Sign in here',
     driverPortalTitle: 'Bus Driver & Crew Portal',
     driverPortalSub:
       'Register your bus once with a strong PIN to run verified live GPS trips and download your passenger QR sticker.',
@@ -84,6 +94,16 @@ export const translations = {
     platePlaceholder: 'උදා: WP NB-4521',
     driverAuthRegisterTab: 'බස් ලියාපදිංචිය',
     driverAuthLoginTab: 'රියදුරු Login',
+    driverLoginPageTitle: 'රියදුරු පිවිසුම (Sign In)',
+    driverLoginPageSub:
+      'ලියාපදිංචි කළ බස් අංකය සහ රහස් PIN එක යොදා Home පිටුවට ඇතුළු වන්න.',
+    driverNoAccountPrompt: 'තවම බස් රථය ලියාපදිංචි කර නැද්ද?',
+    driverGoToRegister: 'බස් රථය Register කරන්න',
+    driverRegisterPageTitle: 'නව බස් රථ ලියාපදිංචිය',
+    driverRegisterPageSub:
+      'ශක්තිමත් PIN අංකයක් සමඟ බස් රථය ලියාපදිංචි කර Verified ගමන් ආරම්භ කරන්න සහ QR Sticker එක ලබා ගන්න.',
+    driverHaveAccountPrompt: 'දැනටමත් බස් රථය ලියාපදිංචි කර තිබේද?',
+    driverGoToLogin: 'මෙතැනින් Login වන්න',
     driverPortalTitle: 'රියදුරු / කොන්දොස්තර පිවිසුම',
     driverPortalSub:
       'ශක්තිමත් PIN අංකයක් සමඟ බස් රථය ලියාපදිංචි කර Verified ගමන් ආරම්භ කරන්න සහ QR Sticker එක ලබා ගන්න.',
