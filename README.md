@@ -70,6 +70,7 @@ flowchart LR
 - **Traffic & Breakdown Quick Alerts:** Commuters within **500m** can tap quick buttons to report **Heavy Traffic** (auto-expires after 20 min) or **Breakdown** (45 min) or clear resolved alerts, displaying warning badges on bus cards and map markers.
 - **Peak-Hour Crowd Prediction (`Trends`):** Aggregates historical `crowd_votes` by **Asia/Colombo (`UTC+05:30`)** local hour over the past 30 days to render an interactive hourly crowd trend chart and peak-hour insight per route & direction.
 - **Two-Way Direction Support (`OUTBOUND` / `INBOUND`):** Riders choose their destination direction when boarding, preventing opposite-direction buses from colliding during 250m proximity matching, while reversing stop sequences and ETA calculations dynamically.
+- **Driver Bus Registration, Verified Shifts & QR Sticker Generator (`?mode=driver`):** Drivers/conductors register their bus plate (`WP NB-4521`), route, bus type, phone, and 4–6 digit PIN (`scrypt`-hashed), launch **Verified Bus** live GPS shifts (`POST /api/drivers/start-trip`), and download/print custom **QR Stickers** for passengers.
 - **QR Sticker Deep-Linking:** Opening the PWA with `?route=138&bus=WP-NB-4521&dir=INBOUND` opens the **Onboard** tab pre-filled for one-tap bus check-in.
 
 ---
@@ -159,6 +160,7 @@ Commuter Crowd Tracker/
 │       │   ├── busTypeHelper.js        # Normal / Semi-Luxury / AC / Express normalization & tag fallback
 │       │   ├── crowdPredictionService.js # Historical Asia/Colombo hourly crowd trend aggregation
 │       │   ├── directionHelper.js      # Two-way direction normalization & station reversal
+│       │   ├── driverService.js        # Driver bus registration (scrypt PIN), verified shifts & lifecycle
 │       │   ├── etaCalculator.js        # Road-distance & direction-aware next-stop / approaching-bus ETA
 │       │   ├── incidentHelper.js       # Heavy Traffic / Breakdown alert normalization, TTL & tag fallback
 │       │   ├── roadDistanceHelper.js   # Along-road polyline projection & geometry cache
@@ -189,6 +191,7 @@ Commuter Crowd Tracker/
         ├── components/
         │   ├── CommuterCheckInPanel.jsx
         │   ├── CrowdTrendModal.jsx     # Interactive hourly peak-crowd trend bar chart
+        │   ├── DriverPortalPanel.jsx   # Driver registration, shift GPS & QR sticker generator
         │   ├── RouteFinderPanel.jsx    # Bilingual Origin -> Destination bus finder
         │   └── StopSearchBar.jsx       # Instant bus-stop autocomplete search
         ├── hooks/
@@ -293,6 +296,10 @@ npm run preview
 | `POST` | `/api/trips/:tripId/vote` | Submit cabin crowd vote (`LOW`, `MODERATE`, `HIGH`, `PACKED`) with 500m GPS proximity check and 15-min rate limit |
 | `POST` | `/api/trips/:tripId/incident` | Report or clear `HEAVY_TRAFFIC` / `BREAKDOWN` / `CLEAR` alert (500m GPS proximity verified) |
 | `POST` | `/api/trips/:tripId/checkout` | Remove commuter session from active trip telemetry |
+| `POST` | `/api/drivers/register` | Register a bus plate (`WP NB-4521`), route, service tier, and hashed PIN |
+| `POST` | `/api/drivers/login` | Authenticate driver/conductor using bus plate and PIN |
+| `POST` | `/api/drivers/start-trip` | Start a verified driver shift trip with live GPS (`OUTBOUND` \| `INBOUND`) |
+| `POST` | `/api/drivers/end-trip` | End the active driver shift trip and clear pings |
 | `GET` | `/api/routes` | List all transit routes ordered by `route_code` |
 | `GET` | `/api/routes/find` | Find direct and 1-transfer bus routes between `origin` and `destination` stops |
 | `GET` | `/api/routes/:routeId/crowd-trends` | Aggregate 30-day historical `crowd_votes` by Colombo local hour for a route |

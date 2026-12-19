@@ -27,6 +27,7 @@ import {
   AlertTriangle,
   Wrench,
   TrendingUp,
+  BadgeCheck,
 } from 'lucide-react';
 import { API_BASE_URL } from '../config';
 import { supabase } from '../services/supabaseClient';
@@ -43,6 +44,7 @@ import {
 import { fetchRoadAlignedPolyline } from '../utils/routeGeometry';
 import { translations } from '../i18n/translations';
 import CommuterCheckInPanel from '../components/CommuterCheckInPanel';
+import DriverPortalPanel from '../components/DriverPortalPanel';
 import StopSearchBar from '../components/StopSearchBar';
 import RouteFinderPanel from '../components/RouteFinderPanel';
 import CrowdTrendModal from '../components/CrowdTrendModal';
@@ -137,11 +139,15 @@ export default function LiveMapPage() {
       route: params.get('route') || '',
       bus: params.get('bus') || '',
       dir: params.get('dir') || '',
+      mode: params.get('mode') || '',
     };
   });
 
   const [activeTab, setActiveTab] = useState(() =>
-    qrParams.route || qrParams.bus ? 'checkin' : 'radar'
+    qrParams.route || qrParams.bus || qrParams.mode === 'driver' ? 'checkin' : 'radar'
+  );
+  const [onboardPersona, setOnboardPersona] = useState(() =>
+    qrParams.mode === 'driver' ? 'driver' : 'commuter'
   );
   const [sheetExpanded, setSheetExpanded] = useState(false);
   const [focusTarget, setFocusTarget] = useState(null);
@@ -375,6 +381,10 @@ export default function LiveMapPage() {
     setTrips((prev) =>
       prev.map((t) => (t.id === tripId ? { ...t, incident } : t))
     );
+  }, []);
+
+  const handleTripEnded = useCallback((tripId) => {
+    setTrips((prev) => prev.filter((t) => t.id !== tripId));
   }, []);
 
   // Poll live trips (20s safety net when Supabase Realtime is active, 4s otherwise)
@@ -840,6 +850,15 @@ export default function LiveMapPage() {
                   <h2 className="font-bold text-sm text-slate-900 truncate">
                     {trip.vehicle_identifier}
                   </h2>
+                  {trip.is_driver_trip && (
+                    <span
+                      title={t.verifiedBusBadge}
+                      className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0"
+                    >
+                      <BadgeCheck className="w-3 h-3" />
+                      <span>{t.verifiedBusBadge}</span>
+                    </span>
+                  )}
                   <span
                     className={`text-[10px] font-bold px-2 py-0.5 rounded-md border shrink-0 ${
                       busTypeBadgeStyles[busTypeKey] || busTypeBadgeStyles.NORMAL
@@ -1167,19 +1186,58 @@ export default function LiveMapPage() {
         </div>
 
         {activeTab === 'checkin' ? (
-          <CommuterCheckInPanel
-            trips={trips}
-            routes={routes}
-            stationsByRoute={stationsByRoute}
-            initialRouteCode={qrParams.route}
-            initialBusId={qrParams.bus}
-            initialDirection={qrParams.dir}
-            onTripBoarded={handleTripBoarded}
-            onTelemetrySent={handleTelemetrySent}
-            onCrowdUpdated={handleCrowdUpdated}
-            onIncidentUpdated={handleIncidentUpdated}
-            t={t}
-          />
+          <div className="flex flex-col gap-3">
+            <div className="grid grid-cols-2 gap-1 bg-slate-200/70 p-1 rounded-xl">
+              <button
+                type="button"
+                onClick={() => setOnboardPersona('commuter')}
+                className={`py-1.5 px-2 rounded-lg text-xs font-bold transition ${
+                  onboardPersona === 'commuter'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {t.personaCommuter}
+              </button>
+              <button
+                type="button"
+                onClick={() => setOnboardPersona('driver')}
+                className={`py-1.5 px-2 rounded-lg text-xs font-bold transition ${
+                  onboardPersona === 'driver'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {t.personaDriver}
+              </button>
+            </div>
+            {onboardPersona === 'driver' ? (
+              <DriverPortalPanel
+                routes={routes}
+                trips={trips}
+                routeColors={routeColors}
+                onTripBoarded={handleTripBoarded}
+                onTelemetrySent={handleTelemetrySent}
+                onIncidentUpdated={handleIncidentUpdated}
+                onTripEnded={handleTripEnded}
+                t={t}
+              />
+            ) : (
+              <CommuterCheckInPanel
+                trips={trips}
+                routes={routes}
+                stationsByRoute={stationsByRoute}
+                initialRouteCode={qrParams.route}
+                initialBusId={qrParams.bus}
+                initialDirection={qrParams.dir}
+                onTripBoarded={handleTripBoarded}
+                onTelemetrySent={handleTelemetrySent}
+                onCrowdUpdated={handleCrowdUpdated}
+                onIncidentUpdated={handleIncidentUpdated}
+                t={t}
+              />
+            )}
+          </div>
         ) : activeTab === 'finder' ? (
           <RouteFinderPanel
             routes={routes}
@@ -1293,6 +1351,7 @@ export default function LiveMapPage() {
                         <span className="text-[11px] font-semibold text-slate-600">
                           {getBusTypeLabel(trip.bus_type, t)} •{' '}
                           {t.crowd[trip.crowd_status]?.label || trip.crowd_status}
+                          {trip.is_driver_trip ? ` • ${t.verifiedBusBadge}` : ''}
                         </span>
                         {trip.incident?.type && (
                           <span
@@ -1410,8 +1469,11 @@ export default function LiveMapPage() {
                               {crowdLabel}
                             </span>
                           </div>
-                          <div className="text-xs font-bold text-slate-900 truncate">
-                            {trip.vehicle_identifier}
+                          <div className="flex items-center gap-1 text-xs font-bold text-slate-900 truncate">
+                            <span className="truncate">{trip.vehicle_identifier}</span>
+                            {trip.is_driver_trip && (
+                              <BadgeCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            )}
                           </div>
                           <div className="text-[10px] font-medium text-slate-500 truncate">
                             →{' '}
@@ -1478,20 +1540,57 @@ export default function LiveMapPage() {
 
         {/* Mobile Onboard Tab */}
         {activeTab === 'checkin' && (
-          <div className="lg:hidden h-full overflow-y-auto p-4 pb-10 bg-slate-50">
-            <CommuterCheckInPanel
-              trips={trips}
-              routes={routes}
-              stationsByRoute={stationsByRoute}
-              initialRouteCode={qrParams.route}
-              initialBusId={qrParams.bus}
-              initialDirection={qrParams.dir}
-              onTripBoarded={handleTripBoarded}
-              onTelemetrySent={handleTelemetrySent}
-              onCrowdUpdated={handleCrowdUpdated}
-              onIncidentUpdated={handleIncidentUpdated}
-              t={t}
-            />
+          <div className="lg:hidden h-full overflow-y-auto p-4 pb-10 bg-slate-50 flex flex-col gap-3">
+            <div className="grid grid-cols-2 gap-1 bg-slate-200/70 p-1 rounded-xl shrink-0">
+              <button
+                type="button"
+                onClick={() => setOnboardPersona('commuter')}
+                className={`py-1.5 px-2 rounded-lg text-xs font-bold transition ${
+                  onboardPersona === 'commuter'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {t.personaCommuter}
+              </button>
+              <button
+                type="button"
+                onClick={() => setOnboardPersona('driver')}
+                className={`py-1.5 px-2 rounded-lg text-xs font-bold transition ${
+                  onboardPersona === 'driver'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {t.personaDriver}
+              </button>
+            </div>
+            {onboardPersona === 'driver' ? (
+              <DriverPortalPanel
+                routes={routes}
+                trips={trips}
+                routeColors={routeColors}
+                onTripBoarded={handleTripBoarded}
+                onTelemetrySent={handleTelemetrySent}
+                onIncidentUpdated={handleIncidentUpdated}
+                onTripEnded={handleTripEnded}
+                t={t}
+              />
+            ) : (
+              <CommuterCheckInPanel
+                trips={trips}
+                routes={routes}
+                stationsByRoute={stationsByRoute}
+                initialRouteCode={qrParams.route}
+                initialBusId={qrParams.bus}
+                initialDirection={qrParams.dir}
+                onTripBoarded={handleTripBoarded}
+                onTelemetrySent={handleTelemetrySent}
+                onCrowdUpdated={handleCrowdUpdated}
+                onIncidentUpdated={handleIncidentUpdated}
+                t={t}
+              />
+            )}
           </div>
         )}
       </main>

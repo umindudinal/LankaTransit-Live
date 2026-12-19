@@ -56,7 +56,33 @@ CREATE TABLE IF NOT EXISTS public.trip_pings (
 CREATE INDEX IF NOT EXISTS idx_trip_pings_trip_time
   ON public.trip_pings (trip_id, pinged_at DESC);
 
--- 4. Enable Supabase Realtime payloads on active_trips
+-- 4. Driver Bus Registration & Verified Trips
+CREATE TABLE IF NOT EXISTS public.registered_buses (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  vehicle_identifier character varying(50) NOT NULL,
+  route_id uuid NOT NULL REFERENCES public.routes(id) ON DELETE CASCADE,
+  bus_type text NOT NULL DEFAULT 'NORMAL',
+  driver_name text NOT NULL,
+  contact_phone character varying(20) NOT NULL,
+  pin_hash text NOT NULL,
+  is_verified boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT registered_buses_pkey PRIMARY KEY (id),
+  CONSTRAINT registered_buses_vehicle_identifier_key UNIQUE (vehicle_identifier),
+  CONSTRAINT registered_buses_bus_type_check CHECK (
+    bus_type IN ('NORMAL', 'SEMI_LUXURY', 'AC', 'EXPRESS')
+  )
+);
+
+CREATE INDEX IF NOT EXISTS idx_registered_buses_route
+  ON public.registered_buses (route_id);
+
+ALTER TABLE public.active_trips
+  ADD COLUMN IF NOT EXISTS registered_bus_id uuid REFERENCES public.registered_buses(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS is_driver_trip boolean NOT NULL DEFAULT false;
+
+-- 5. Enable Supabase Realtime payloads on active_trips
 ALTER TABLE public.active_trips REPLICA IDENTITY FULL;
 
 DO $$

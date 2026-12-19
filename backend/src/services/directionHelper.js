@@ -55,6 +55,7 @@ function enrichTripWithDirection(trip) {
     direction,
     bus_type: busType,
     incident,
+    is_driver_trip: Boolean(trip.is_driver_trip || trip.registered_bus_id),
     vehicle_identifier: stripDirectionTag(trip.vehicle_identifier),
   };
 }

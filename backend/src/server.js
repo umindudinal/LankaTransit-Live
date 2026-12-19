@@ -29,6 +29,12 @@ const {
 } = require('./services/directionHelper');
 const { findRoutesBetweenStops } = require('./services/routeFinderService');
 const { fetchRouteCrowdTrends } = require('./services/crowdPredictionService');
+const {
+  registerDriverBus,
+  loginDriverBus,
+  startDriverShift,
+  endDriverShift,
+} = require('./services/driverService');
 
 const app = express();
 app.use(cors({ origin: '*', methods: ['GET', 'POST', 'OPTIONS'] }));
@@ -42,6 +48,47 @@ app.get('/', (req, res) => {
 
 app.get('/health', (req, res) => {
   res.json({ status: 'ok' });
+});
+
+// Driver Bus Registration & Shift Endpoints
+app.post('/api/drivers/register', async (req, res) => {
+  try {
+    const result = await registerDriverBus(req.body || {});
+    res.status(201).json(result);
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ error: err.message, code: err.code });
+  }
+});
+
+app.post('/api/drivers/login', async (req, res) => {
+  try {
+    const result = await loginDriverBus(req.body || {});
+    res.json(result);
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ error: err.message, code: err.code });
+  }
+});
+
+app.post('/api/drivers/start-trip', async (req, res) => {
+  try {
+    const result = await startDriverShift(req.body || {});
+    if (result.created && result.trip) {
+      io?.emit('trip_started', result.trip);
+    }
+    res.status(result.created ? 201 : 200).json(result);
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ error: err.message, code: err.code });
+  }
+});
+
+app.post('/api/drivers/end-trip', async (req, res) => {
+  try {
+    const result = await endDriverShift(req.body || {});
+    io?.emit('trip_ended', { tripIds: [result.tripId] });
+    res.json(result);
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ error: err.message, code: err.code });
+  }
 });
 
 // Auto-match commuter onto a nearby active trip or create a new trip on the route

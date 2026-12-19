@@ -37,6 +37,21 @@ function isMissingColumnError(err, columnName) {
   );
 }
 
+async function lookupRegisteredBus(normalizedPlate) {
+  if (!normalizedPlate) return null;
+  try {
+    const { data, error } = await supabase
+      .from('registered_buses')
+      .select('id, vehicle_identifier, bus_type, is_verified')
+      .eq('vehicle_identifier', normalizedPlate)
+      .maybeSingle();
+    if (error || !data) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Matches a commuter onto an existing nearby/matching active trip on the route
  * moving in the same direction, or creates a new active_trips row.
@@ -114,6 +129,12 @@ async function findOrCreateTrip({
     };
   }
 
+  const registeredMatch = await lookupRegisteredBus(normalizedInput);
+  const resolvedBusType =
+    targetBusType === BUS_TYPES.NORMAL && registeredMatch?.bus_type
+      ? normalizeBusType(registeredMatch.bus_type)
+      : targetBusType;
+
   // 3. No match found -> dynamically start a new live bus trip on this route & direction
   const { data: routeInfo } = await supabase
     .from('routes')
@@ -137,16 +158,28 @@ async function findOrCreateTrip({
     last_updated: new Date().toISOString(),
   };
 
+  const fullInsertPayload = {
+    ...basePayload,
+    direction: targetDirection,
+    bus_type: resolvedBusType,
+  };
+  if (registeredMatch?.id) {
+    fullInsertPayload.registered_bus_id = registeredMatch.id;
+    fullInsertPayload.is_driver_trip = Boolean(registeredMatch.is_verified);
+  }
+
   let { data: createdTrip, error: insertError } = await supabase
     .from('active_trips')
-    .insert({ ...basePayload, direction: targetDirection, bus_type: targetBusType })
+    .insert(fullInsertPayload)
     .select('*, routes(route_code, name, transit_type, origin, destination)')
     .single();
 
   if (
     insertError &&
     (isMissingColumnError(insertError, 'bus_type') ||
-      isMissingColumnError(insertError, 'direction'))
+      isMissingColumnError(insertError, 'direction') ||
+      isMissingColumnError(insertError, 'registered_bus_id') ||
+      isMissingColumnError(insertError, 'is_driver_trip'))
   ) {
     const missingBusType = isMissingColumnError(insertError, 'bus_type');
     const missingDirection = isMissingColumnError(insertError, 'direction');
@@ -160,9 +193,9 @@ async function findOrCreateTrip({
     }
 
     if (!missingBusType) {
-      fallbackPayload.bus_type = targetBusType;
+      fallbackPayload.bus_type = resolvedBusType;
     } else {
-      taggedId = encodeBusTypeTag(taggedId, targetBusType);
+      taggedId = encodeBusTypeTag(taggedId, resolvedBusType);
     }
 
     ({ data: createdTrip, error: insertError } = await supabase
@@ -179,7 +212,7 @@ async function findOrCreateTrip({
     ) {
       const bothTagged = encodeBusTypeTag(
         encodeDirectionTag(generatedIdentifier, targetDirection),
-        targetBusType
+        resolvedBusType
       );
       ({ data: createdTrip, error: insertError } = await supabase
         .from('active_trips')
@@ -197,7 +230,7 @@ async function findOrCreateTrip({
     trip: enrichTripWithDirection({
       ...createdTrip,
       direction: targetDirection,
-      bus_type: getTripBusType({ ...createdTrip, bus_type: targetBusType }),
+      bus_type: getTripBusType({ ...createdTrip, bus_type: resolvedBusType }),
     }),
     matchedBy: 'created',
     created: true,
