@@ -1,0 +1,73 @@
+-- Unified idempotent migration for LankaTransit (safe to run multiple times)
+-- Upgrades your base Supabase schema to support all latest features:
+-- 1) OSRM road_geometry cache on routes
+-- 2) Two-way direction, Bus Type, and Traffic/Breakdown alerts on active_trips
+-- 3) Serverless trip_pings table + Realtime publication
+
+-- 1. Routes: road_geometry JSONB cache
+ALTER TABLE public.routes
+  ADD COLUMN IF NOT EXISTS road_geometry jsonb;
+
+-- 2. Active Trips: widen vehicle_identifier + add direction, bus_type, incident columns
+ALTER TABLE public.active_trips
+  ALTER COLUMN vehicle_identifier TYPE character varying(120);
+
+ALTER TABLE public.active_trips
+  ADD COLUMN IF NOT EXISTS direction text NOT NULL DEFAULT 'OUTBOUND',
+  ADD COLUMN IF NOT EXISTS bus_type text NOT NULL DEFAULT 'NORMAL',
+  ADD COLUMN IF NOT EXISTS incident_type text,
+  ADD COLUMN IF NOT EXISTS incident_reported_at timestamptz;
+
+ALTER TABLE public.active_trips
+  DROP CONSTRAINT IF EXISTS active_trips_direction_check;
+ALTER TABLE public.active_trips
+  ADD CONSTRAINT active_trips_direction_check
+  CHECK (direction IN ('OUTBOUND', 'INBOUND'));
+
+ALTER TABLE public.active_trips
+  DROP CONSTRAINT IF EXISTS active_trips_bus_type_check;
+ALTER TABLE public.active_trips
+  ADD CONSTRAINT active_trips_bus_type_check
+  CHECK (bus_type IN ('NORMAL', 'SEMI_LUXURY', 'AC', 'EXPRESS'));
+
+ALTER TABLE public.active_trips
+  DROP CONSTRAINT IF EXISTS active_trips_incident_type_check;
+ALTER TABLE public.active_trips
+  ADD CONSTRAINT active_trips_incident_type_check
+  CHECK (incident_type IS NULL OR incident_type IN ('HEAVY_TRAFFIC', 'BREAKDOWN'));
+
+CREATE INDEX IF NOT EXISTS idx_active_trips_status_route
+  ON public.active_trips (status, route_id);
+
+CREATE INDEX IF NOT EXISTS idx_crowd_votes_trip_session_time
+  ON public.crowd_votes (trip_id, user_session_id, voted_at DESC);
+
+-- 3. Serverless trip_pings table
+CREATE TABLE IF NOT EXISTS public.trip_pings (
+  trip_id uuid NOT NULL REFERENCES public.active_trips(id) ON DELETE CASCADE,
+  session_id text NOT NULL,
+  lat double precision NOT NULL,
+  lng double precision NOT NULL,
+  speed double precision NOT NULL DEFAULT 0,
+  pinged_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (trip_id, session_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_trip_pings_trip_time
+  ON public.trip_pings (trip_id, pinged_at DESC);
+
+-- 4. Enable Supabase Realtime payloads on active_trips
+ALTER TABLE public.active_trips REPLICA IDENTITY FULL;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime'
+      AND schemaname = 'public'
+      AND tablename = 'active_trips'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.active_trips;
+  END IF;
+END $$;

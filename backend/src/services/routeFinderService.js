@@ -1,6 +1,7 @@
 const geolib = require('geolib');
 const supabase = require('../config/supabase');
 const { DIRECTIONS, getTripDirection } = require('./directionHelper');
+const { getStationsForRoute } = require('./etaCalculator');
 
 const MAX_TRANSFER_WALK_METERS = 350;
 
@@ -304,27 +305,46 @@ function computeRouteMatches({ routes, stations, activeTrips = [], origin, desti
   };
 }
 
-async function findRoutesBetweenStops({ origin, destination }) {
-  const [routesRes, stationsRes, tripsRes] = await Promise.all([
-    supabase.from('routes').select('*').order('route_code', { ascending: true }),
-    supabase
-      .from('stations')
-      .select('id, name, lat, lng, sequence_order, route_id')
-      .order('sequence_order', { ascending: true }),
-    supabase
-      .from('active_trips')
-      .select('id, route_id, vehicle_identifier, direction, status')
-      .eq('status', 'ACTIVE'),
-  ]);
+function isMissingDirectionColumn(err) {
+  if (!err) return false;
+  const msg = String(err.message || '').toLowerCase();
+  return err.code === 'PGRST204' || (msg.includes('direction') && msg.includes('column'));
+}
 
+async function findRoutesBetweenStops({ origin, destination }) {
+  const routesRes = await supabase
+    .from('routes')
+    .select('*')
+    .order('route_code', { ascending: true });
   if (routesRes.error) throw new Error(routesRes.error.message);
-  if (stationsRes.error) throw new Error(stationsRes.error.message);
-  if (tripsRes.error) throw new Error(tripsRes.error.message);
+
+  const routes = routesRes.data || [];
+
+  let { data: activeTripsData, error: tripsErr } = await supabase
+    .from('active_trips')
+    .select('id, route_id, vehicle_identifier, direction, status')
+    .eq('status', 'ACTIVE');
+
+  if (tripsErr && isMissingDirectionColumn(tripsErr)) {
+    ({ data: activeTripsData, error: tripsErr } = await supabase
+      .from('active_trips')
+      .select('id, route_id, vehicle_identifier, status')
+      .eq('status', 'ACTIVE'));
+  }
+  if (tripsErr) throw new Error(tripsErr.message);
+
+  // Fetch route stations via PostGIS get_route_stations RPC (extracts lat/lng)
+  const stationLists = await Promise.all(
+    routes.map(async (r) => {
+      const list = await getStationsForRoute(r.id);
+      return (list || []).map((st) => ({ ...st, route_id: r.id }));
+    })
+  );
 
   return computeRouteMatches({
-    routes: routesRes.data || [],
-    stations: stationsRes.data || [],
-    activeTrips: tripsRes.data || [],
+    routes,
+    stations: stationLists.flat(),
+    activeTrips: activeTripsData || [],
     origin,
     destination,
   });
