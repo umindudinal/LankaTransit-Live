@@ -28,6 +28,7 @@ const {
   enrichTripWithDirection,
 } = require('./services/directionHelper');
 const { findRoutesBetweenStops } = require('./services/routeFinderService');
+const { fetchRouteCrowdTrends } = require('./services/crowdPredictionService');
 
 const app = express();
 app.use(cors({ origin: '*', methods: ['GET', 'POST', 'OPTIONS'] }));
@@ -235,6 +236,21 @@ app.get('/api/routes/find', async (req, res) => {
     await ensureRecentCleanup(io).catch(() => {});
     const { origin, destination } = req.query;
     const result = await findRoutesBetweenStops({ origin, destination });
+    res.json(result);
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ error: err.message });
+  }
+});
+
+// Historical peak-hour crowd prediction trends for a route
+app.get('/api/routes/:routeId/crowd-trends', async (req, res) => {
+  try {
+    const { direction = 'ALL', days = '30' } = req.query;
+    const result = await fetchRouteCrowdTrends({
+      routeId: req.params.routeId,
+      direction,
+      days,
+    });
     res.json(result);
   } catch (err) {
     res.status(err.statusCode || 500).json({ error: err.message });

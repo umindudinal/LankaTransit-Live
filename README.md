@@ -68,6 +68,7 @@ flowchart LR
 - **Onboard Live Sharing, Wake Lock & 250m Auto Check-Out (Geofencing):** Browser `Geolocation.watchPosition` telemetry streaming paired with the **Screen Wake Lock API** so the screen stays awake while sharing, plus automatic **250m route geofencing** on both the client and backend that ends sharing (`autoCheckedOut: true`) if a rider walks > 250m off the bus corridor after alighting.
 - **4-Tier Crowd Voting with GPS Proximity & Rate-Limiting:** Commuters report cabin occupancy as `LOW`, `MODERATE`, `HIGH`, or `PACKED`; the backend verifies voter `(lat, lng)` is within **500m** of the active bus, rate-limits each `sessionId` to **1 vote per bus every 15 minutes** (`429 VOTE_RATE_LIMITED`), and broadcasts the dominant occupancy status.
 - **Traffic & Breakdown Quick Alerts:** Commuters within **500m** can tap quick buttons to report **Heavy Traffic** (auto-expires after 20 min) or **Breakdown** (45 min) or clear resolved alerts, displaying warning badges on bus cards and map markers.
+- **Peak-Hour Crowd Prediction (`Trends`):** Aggregates historical `crowd_votes` by **Asia/Colombo (`UTC+05:30`)** local hour over the past 30 days to render an interactive hourly crowd trend chart and peak-hour insight per route & direction.
 - **Two-Way Direction Support (`OUTBOUND` / `INBOUND`):** Riders choose their destination direction when boarding, preventing opposite-direction buses from colliding during 250m proximity matching, while reversing stop sequences and ETA calculations dynamically.
 - **QR Sticker Deep-Linking:** Opening the PWA with `?route=138&bus=WP-NB-4521&dir=INBOUND` opens the **Onboard** tab pre-filled for one-tap bus check-in.
 
@@ -156,6 +157,7 @@ Commuter Crowd Tracker/
 │       │   └── syncUserRoutesAndStops.js # Full 9-route (262-stop) unified sync script
 │       ├── services/
 │       │   ├── busTypeHelper.js        # Normal / Semi-Luxury / AC / Express normalization & tag fallback
+│       │   ├── crowdPredictionService.js # Historical Asia/Colombo hourly crowd trend aggregation
 │       │   ├── directionHelper.js      # Two-way direction normalization & station reversal
 │       │   ├── etaCalculator.js        # Road-distance & direction-aware next-stop / approaching-bus ETA
 │       │   ├── incidentHelper.js       # Heavy Traffic / Breakdown alert normalization, TTL & tag fallback
@@ -186,6 +188,7 @@ Commuter Crowd Tracker/
         ├── main.jsx                    # Service Worker registration in production
         ├── components/
         │   ├── CommuterCheckInPanel.jsx
+        │   ├── CrowdTrendModal.jsx     # Interactive hourly peak-crowd trend bar chart
         │   ├── RouteFinderPanel.jsx    # Bilingual Origin -> Destination bus finder
         │   └── StopSearchBar.jsx       # Instant bus-stop autocomplete search
         ├── hooks/
@@ -292,6 +295,7 @@ npm run preview
 | `POST` | `/api/trips/:tripId/checkout` | Remove commuter session from active trip telemetry |
 | `GET` | `/api/routes` | List all transit routes ordered by `route_code` |
 | `GET` | `/api/routes/find` | Find direct and 1-transfer bus routes between `origin` and `destination` stops |
+| `GET` | `/api/routes/:routeId/crowd-trends` | Aggregate 30-day historical `crowd_votes` by Colombo local hour for a route |
 | `GET` | `/api/routes/:routeId/stations` | Fetch ordered stations (`lat`, `lng`) for a route |
 | `GET` | `/api/routes/:routeId/geometry` | Fetch cached OSRM road-aligned polyline + ordered stations |
 | `GET` | `/api/stations` | List all stations across routes |

@@ -115,6 +115,16 @@ export const translations = {
     tooFarToReport: (dist, max) =>
       `You are ${dist}m away from this bus. You must be within ${max}m to send an alert.`,
     incidentRateLimited: 'You already reported this alert recently.',
+    trendsButton: 'Trends',
+    trendsTitle: 'Peak-Hour Crowd Trends',
+    trendsSubtitle: 'Typical hourly occupancy from historical commuter votes (last 30 days).',
+    trendsLoading: 'Analyzing crowd history...',
+    trendsNoData: 'No crowd votes recorded for this route yet. As commuters report crowd levels, peak hours will appear here.',
+    trendsPeakInsight: (routeCode, timeStr, crowdLabel) =>
+      `Usually ${crowdLabel} on Route ${routeCode} around ${timeStr}`,
+    trendsNowLabel: 'Current hour',
+    trendsVotesCount: (n) => (n === 1 ? '1 vote' : `${n} votes`),
+    trendsNoVotesHour: 'No votes logged for this hour yet.',
   },
   si: {
     brandName: 'LankaTransit',
@@ -232,5 +242,15 @@ export const translations = {
     tooFarToReport: (dist, max) =>
       `ඔබ බස් රථයෙන් මීටර් ${dist}ක් දුරින් සිටී. Alert යැවීමට මීටර් ${max}ක් ඇතුළත සිටිය යුතුය.`,
     incidentRateLimited: 'ඔබ දැනටමත් මෙම alert එක ලඟදී වාර්තා කර ඇත.',
+    trendsButton: 'තදබද රටාව',
+    trendsTitle: 'කාර්යබහුල වේලා අනාවැකිය',
+    trendsSubtitle: 'පසුගිය දින 30 තුළ මගීන්ගේ crowd votes අනුව පැයෙන් පැය තදබද රටාව.',
+    trendsLoading: 'දත්ත විශ්ලේෂණය කරමින්...',
+    trendsNoData: 'මෙම මාර්ගය සඳහා තවම crowd votes ඉතිහාසයක් නොමැත. මගීන් vote කරන විට පැයෙන් පැය තදබද රටාව මෙහි දිස්වනු ඇත.',
+    trendsPeakInsight: (routeCode, timeStr, crowdLabel) =>
+      `සාමාන්‍යයෙන් ${timeStr}ට Route ${routeCode}: ${crowdLabel}`,
+    trendsNowLabel: 'දැන් වේලාව',
+    trendsVotesCount: (n) => `votes ${n}ක්`,
+    trendsNoVotesHour: 'මෙම පැය සඳහා තවම votes සටහන් වී නොමැත.',
   },
 };

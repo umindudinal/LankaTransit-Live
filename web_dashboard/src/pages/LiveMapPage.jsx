@@ -26,6 +26,7 @@ import {
   Clock,
   AlertTriangle,
   Wrench,
+  TrendingUp,
 } from 'lucide-react';
 import { API_BASE_URL } from '../config';
 import { supabase } from '../services/supabaseClient';
@@ -44,6 +45,7 @@ import { translations } from '../i18n/translations';
 import CommuterCheckInPanel from '../components/CommuterCheckInPanel';
 import StopSearchBar from '../components/StopSearchBar';
 import RouteFinderPanel from '../components/RouteFinderPanel';
+import CrowdTrendModal from '../components/CrowdTrendModal';
 
 const routeColors = {
   '138': '#1d4ed8',
@@ -150,6 +152,7 @@ export default function LiveMapPage() {
   const [alertsEnabled, setAlertsEnabled] = useState(false);
   const [statusNotice, setStatusNotice] = useState('');
   const [iosHintDismissed, setIosHintDismissed] = useState(false);
+  const [trendsModalOpen, setTrendsModalOpen] = useState(false);
   const [nowTs, setNowTs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -750,6 +753,16 @@ export default function LiveMapPage() {
           <span className="hidden sm:inline">
             {locatingStop ? t.locating : t.nearestStop}
           </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setTrendsModalOpen(true)}
+          title={t.trendsTitle}
+          className="min-h-10.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5 shrink-0 transition"
+        >
+          <TrendingUp className="w-4 h-4" />
+          <span className="hidden sm:inline">{t.trendsButton}</span>
         </button>
 
         {selectedStop !== 'ALL' && (
@@ -1482,6 +1495,17 @@ export default function LiveMapPage() {
           </div>
         )}
       </main>
+
+      {trendsModalOpen && (
+        <CrowdTrendModal
+          onClose={() => setTrendsModalOpen(false)}
+          routes={routes}
+          initialRouteId={selectedRouteObj?.id || ''}
+          initialDirection={selectedDirection}
+          routeColors={routeColors}
+          t={t}
+        />
+      )}
 
       {/* Mobile Bottom Navigation */}
       <nav className="lg:hidden grid grid-cols-3 bg-white border-t border-slate-200 shrink-0 pb-[env(safe-area-inset-bottom)]">
