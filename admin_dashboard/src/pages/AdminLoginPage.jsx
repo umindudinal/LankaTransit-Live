@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertCircle, KeyRound, Shield } from 'lucide-react';
+import { AlertCircle, KeyRound, Lock, Shield } from 'lucide-react';
 
 export default function AdminLoginPage({ loading, errorMsg, onUnlock }) {
   const [passkeyInput, setPasskeyInput] = useState('');
@@ -13,23 +13,23 @@ export default function AdminLoginPage({ loading, errorMsg, onUnlock }) {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-      <div className="w-full max-w-sm bg-white rounded-3xl border border-slate-200 shadow-xl p-6 flex flex-col gap-4">
+    <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
+      <div className="w-full max-w-sm bg-white rounded-3xl border border-slate-200 shadow-2xl p-6 flex flex-col gap-5">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center">
+          <div className="w-11 h-11 rounded-2xl bg-slate-950 text-emerald-400 flex items-center justify-center shadow-sm">
             <Shield className="w-5 h-5" />
           </div>
           <div>
             <h1 className="text-base font-extrabold text-slate-900">
-              LankaTransit Admin
+              LankaTransit Control
             </h1>
             <p className="text-xs text-slate-500">
-              Fleet approval & live trip moderation
+              Operations Admin & Fleet Verification
             </p>
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1.5">
               Admin Secret Passkey
@@ -50,9 +50,10 @@ export default function AdminLoginPage({ loading, errorMsg, onUnlock }) {
           <button
             type="submit"
             disabled={loading}
-            className="w-full min-h-11 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl py-3 px-4 transition disabled:opacity-60"
+            className="w-full min-h-11 bg-slate-950 hover:bg-slate-800 text-white text-xs font-bold rounded-xl py-3 px-4 inline-flex items-center justify-center gap-2 transition disabled:opacity-60"
           >
-            {loading ? 'Verifying...' : 'Unlock Admin Console'}
+            <Lock className="w-3.5 h-3.5 text-emerald-400" />
+            <span>{loading ? 'Verifying...' : 'Unlock Control Center'}</span>
           </button>
         </form>
 

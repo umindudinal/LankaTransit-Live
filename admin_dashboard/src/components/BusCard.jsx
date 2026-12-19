@@ -1,5 +1,5 @@
-import { BadgeCheck, Phone, ShieldOff, Trash2 } from 'lucide-react';
-import { BUS_TYPE_LABELS } from '../utils/adminHelpers';
+import { BadgeCheck, Clock, Phone, ShieldOff, Trash2 } from 'lucide-react';
+import { BUS_TYPE_LABELS, formatRelativeTime } from '../utils/adminHelpers';
 
 export default function BusCard({
   bus,
@@ -41,13 +41,19 @@ export default function BusCard({
 
       <div className="flex items-center justify-between text-xs text-slate-600 bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2">
         <span className="font-semibold text-slate-800">{bus.driver_name}</span>
-        <a
-          href={`tel:${bus.contact_phone}`}
-          className="inline-flex items-center gap-1 font-semibold text-slate-700 hover:text-slate-900"
-        >
-          <Phone className="w-3.5 h-3.5 text-slate-400" />
-          <span>{bus.contact_phone}</span>
-        </a>
+        <div className="flex items-center gap-3">
+          <a
+            href={`tel:${bus.contact_phone}`}
+            className="inline-flex items-center gap-1 font-semibold text-slate-700 hover:text-slate-900"
+          >
+            <Phone className="w-3.5 h-3.5 text-slate-400" />
+            <span>{bus.contact_phone}</span>
+          </a>
+          <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-slate-400">
+            <Clock className="w-3 h-3" />
+            {formatRelativeTime(bus.created_at)}
+          </span>
+        </div>
       </div>
 
       <div className="flex items-center justify-between gap-2 pt-1">

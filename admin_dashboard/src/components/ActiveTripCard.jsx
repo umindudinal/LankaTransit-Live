@@ -1,5 +1,16 @@
-import { AlertTriangle, BadgeCheck, Users, XCircle } from 'lucide-react';
-import { BUS_TYPE_LABELS } from '../utils/adminHelpers';
+import {
+  AlertTriangle,
+  BadgeCheck,
+  Clock,
+  Gauge,
+  Users,
+  XCircle,
+} from 'lucide-react';
+import {
+  BUS_TYPE_LABELS,
+  CROWD_META,
+  formatRelativeTime,
+} from '../utils/adminHelpers';
 
 export default function ActiveTripCard({
   trip,
@@ -7,6 +18,8 @@ export default function ActiveTripCard({
   onClearIncident,
   onForceEndTrip,
 }) {
+  const crowd = CROWD_META[trip.crowd_status] || CROWD_META.MODERATE;
+
   return (
     <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col gap-3 shadow-xs">
       <div className="flex items-start justify-between gap-2">
@@ -21,6 +34,11 @@ export default function ActiveTripCard({
             {trip.is_driver_trip && (
               <BadgeCheck className="w-4 h-4 text-emerald-600" />
             )}
+            <span
+              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${crowd.badgeClass}`}
+            >
+              {crowd.label}
+            </span>
           </div>
           <p className="text-[11px] text-slate-500 mt-1">
             →{' '}
@@ -30,7 +48,7 @@ export default function ActiveTripCard({
             • {BUS_TYPE_LABELS[trip.bus_type] || trip.bus_type}
           </p>
         </div>
-        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full">
+        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-full shrink-0">
           <Users className="w-3 h-3" /> {trip.active_commuters_count || 0}
         </span>
       </div>
@@ -54,20 +72,26 @@ export default function ActiveTripCard({
         </div>
       )}
 
-      <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 text-[11px] text-slate-500">
-        <span>
-          Speed:{' '}
-          <strong className="text-slate-700">
-            {trip.current_speed_kmh || 0} km/h
-          </strong>
-        </span>
+      <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 text-[11px] text-slate-500">
+        <div className="flex items-center gap-3">
+          <span className="inline-flex items-center gap-1">
+            <Gauge className="w-3.5 h-3.5 text-slate-400" />
+            <strong className="text-slate-700">
+              {trip.current_speed_kmh || 0} km/h
+            </strong>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <Clock className="w-3.5 h-3.5 text-slate-400" />
+            <span>{formatRelativeTime(trip.last_updated)}</span>
+          </span>
+        </div>
         <button
           type="button"
           disabled={isBusy}
           onClick={() => onForceEndTrip(trip)}
           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold transition disabled:opacity-50"
         >
-          <XCircle className="w-3.5 h-3.5" /> Force End Trip
+          <XCircle className="w-3.5 h-3.5" /> Force End
         </button>
       </div>
     </div>

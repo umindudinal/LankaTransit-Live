@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import AdminHeader from './components/AdminHeader';
-import AdminDashboardPage from './pages/AdminDashboardPage';
+import { AlertCircle, Check } from 'lucide-react';
+import AddBusModal from './components/AddBusModal';
+import AdminSidebar from './components/AdminSidebar';
+import AdminTopbar from './components/AdminTopbar';
 import AdminLoginPage from './pages/AdminLoginPage';
+import FleetPage from './pages/FleetPage';
+import LiveTripsPage from './pages/LiveTripsPage';
+import OverviewPage from './pages/OverviewPage';
+import RoutesPage from './pages/RoutesPage';
 import {
   clearAdminTripIncident,
   createAdminBus,
@@ -12,6 +18,8 @@ import {
 } from './services/adminApi';
 import { readStoredSecret, writeStoredSecret } from './utils/adminHelpers';
 
+const AUTO_REFRESH_MS = 15000;
+
 export default function App() {
   const [adminSecret, setAdminSecret] = useState(() => readStoredSecret());
   const [overview, setOverview] = useState(null);
@@ -21,16 +29,31 @@ export default function App() {
   const [errorMsg, setErrorMsg] = useState('');
   const [actionNotice, setActionNotice] = useState('');
 
+  const [activeSection, setActiveSection] = useState('overview'); // 'overview' | 'fleet' | 'trips' | 'routes'
+  const [busFilter, setBusFilter] = useState('ALL');
+  const [routeFilter, setRouteFilter] = useState('ALL');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [addBusModalOpen, setAddBusModalOpen] = useState(false);
+  const [autoRefresh, setAutoRefresh] = useState(true);
+  const [lastSyncedTime, setLastSyncedTime] = useState('');
+
   const notifyAction = (msg) => {
     setActionNotice(msg);
     setTimeout(() => setActionNotice(''), 3500);
   };
 
+  const formatSyncClock = () =>
+    new Date().toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+
   const fetchOverview = useCallback(
-    async (secretToUse) => {
+    async (secretToUse, silent = false) => {
       const token = secretToUse ?? adminSecret;
       if (!token) return;
-      setLoading(true);
+      if (!silent) setLoading(true);
       setErrorMsg('');
 
       try {
@@ -38,6 +61,7 @@ export default function App() {
         setOverview(data);
         writeStoredSecret(token);
         setAdminSecret(token);
+        setLastSyncedTime(formatSyncClock());
       } catch (err) {
         const status = err.response?.status;
         if (status === 401 || status === 429) {
@@ -47,19 +71,22 @@ export default function App() {
         }
         setErrorMsg(err.response?.data?.error || err.message);
       } finally {
-        setLoading(false);
+        if (!silent) setLoading(false);
       }
     },
     [adminSecret]
   );
 
+  // Initial overview fetch when secret exists in sessionStorage
   useEffect(() => {
     if (!adminSecret || overview) return undefined;
     let active = true;
 
     fetchAdminOverview(adminSecret)
       .then((data) => {
-        if (active) setOverview(data);
+        if (!active) return;
+        setOverview(data);
+        setLastSyncedTime(formatSyncClock());
       })
       .catch((err) => {
         if (!active) return;
@@ -77,12 +104,33 @@ export default function App() {
     };
   }, [adminSecret, overview]);
 
+  // Background polling when enabled
+  useEffect(() => {
+    if (!adminSecret || !overview || !autoRefresh) return undefined;
+    const timer = setInterval(() => {
+      fetchOverview(adminSecret, true);
+    }, AUTO_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [adminSecret, autoRefresh, fetchOverview, overview]);
+
   const handleSignOut = () => {
     writeStoredSecret('');
     setAdminSecret('');
     setOverview(null);
     setErrorMsg('');
     setActionNotice('');
+    setMobileMenuOpen(false);
+    setAddBusModalOpen(false);
+  };
+
+  const handleNavigate = (section, nextBusFilter, nextRouteFilter) => {
+    setActiveSection(section);
+    if (nextBusFilter) setBusFilter(nextBusFilter);
+    if (nextRouteFilter) {
+      setRouteFilter(nextRouteFilter);
+    } else if (section === 'fleet' && !nextRouteFilter) {
+      setRouteFilter('ALL');
+    }
   };
 
   const handleVerifyToggle = async (bus, nextVerified) => {
@@ -176,24 +224,95 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
-      <AdminHeader
-        loading={loading}
-        onRefresh={() => fetchOverview(adminSecret)}
+    <div className="min-h-screen bg-slate-50 flex">
+      <AdminSidebar
+        activeSection={activeSection}
+        onSelectSection={(sec) => handleNavigate(sec)}
+        stats={overview.stats}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
         onSignOut={handleSignOut}
       />
 
-      <AdminDashboardPage
-        overview={overview}
-        busyId={busyId}
+      <div className="flex-1 flex flex-col min-w-0">
+        <AdminTopbar
+          activeSection={activeSection}
+          loading={loading}
+          autoRefresh={autoRefresh}
+          lastSyncedLabel={lastSyncedTime}
+          onToggleAutoRefresh={() => setAutoRefresh((prev) => !prev)}
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
+          onRefresh={() => fetchOverview(adminSecret)}
+          onOpenAddBus={() => setAddBusModalOpen(true)}
+        />
+
+        <main className="max-w-7xl w-full mx-auto p-4 sm:p-6 flex flex-col gap-4">
+          {actionNotice && (
+            <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold px-4 py-2.5 rounded-xl flex items-center gap-2 shadow-xs">
+              <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>{actionNotice}</span>
+            </div>
+          )}
+
+          {errorMsg && (
+            <div className="bg-red-50 border border-red-200 text-red-800 text-xs font-semibold px-4 py-2.5 rounded-xl flex items-center gap-2 shadow-xs">
+              <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          {activeSection === 'overview' && (
+            <OverviewPage
+              overview={overview}
+              busyId={busyId}
+              onNavigate={handleNavigate}
+              onVerifyToggle={handleVerifyToggle}
+              onClearIncident={handleClearIncident}
+            />
+          )}
+
+          {activeSection === 'fleet' && (
+            <FleetPage
+              overview={overview}
+              busFilter={busFilter}
+              routeFilter={routeFilter}
+              onChangeBusFilter={setBusFilter}
+              onChangeRouteFilter={setRouteFilter}
+              busyId={busyId}
+              onVerifyToggle={handleVerifyToggle}
+              onDeleteBus={handleDeleteBus}
+              onOpenAddBus={() => setAddBusModalOpen(true)}
+            />
+          )}
+
+          {activeSection === 'trips' && (
+            <LiveTripsPage
+              activeTrips={overview.activeTrips || []}
+              busyId={busyId}
+              onClearIncident={handleClearIncident}
+              onForceEndTrip={handleForceEndTrip}
+            />
+          )}
+
+          {activeSection === 'routes' && (
+            <RoutesPage
+              routes={overview.routes || []}
+              buses={overview.buses || []}
+              activeTrips={overview.activeTrips || []}
+              onOpenRouteFleet={(routeCode) =>
+                handleNavigate('fleet', 'ALL', routeCode)
+              }
+            />
+          )}
+        </main>
+      </div>
+
+      <AddBusModal
+        isOpen={addBusModalOpen}
+        routesList={overview.routes || []}
         creatingBus={creatingBus}
-        errorMsg={errorMsg}
-        actionNotice={actionNotice}
-        onVerifyToggle={handleVerifyToggle}
-        onDeleteBus={handleDeleteBus}
+        onClose={() => setAddBusModalOpen(false)}
         onCreateBus={handleCreateBus}
-        onForceEndTrip={handleForceEndTrip}
-        onClearIncident={handleClearIncident}
       />
     </div>
   );
