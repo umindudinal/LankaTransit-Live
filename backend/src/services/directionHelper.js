@@ -1,4 +1,5 @@
 const { getTripBusType, stripBusTypeTag } = require('./busTypeHelper');
+const { getTripIncident, stripIncidentTag } = require('./incidentHelper');
 
 const DIRECTIONS = {
   OUTBOUND: 'OUTBOUND',
@@ -25,10 +26,12 @@ function getTripDirection(trip) {
 }
 
 function stripDirectionTag(vehicleIdentifier) {
-  return stripBusTypeTag(
-    String(vehicleIdentifier || '')
-      .replace(INBOUND_TAG_REGEX, '')
-      .replace(OUTBOUND_TAG_REGEX, '')
+  return stripIncidentTag(
+    stripBusTypeTag(
+      String(vehicleIdentifier || '')
+        .replace(INBOUND_TAG_REGEX, '')
+        .replace(OUTBOUND_TAG_REGEX, '')
+    )
   ).trim();
 }
 
@@ -46,10 +49,12 @@ function enrichTripWithDirection(trip) {
   if (!trip) return trip;
   const direction = getTripDirection(trip);
   const busType = getTripBusType(trip);
+  const incident = getTripIncident(trip);
   return {
     ...trip,
     direction,
     bus_type: busType,
+    incident,
     vehicle_identifier: stripDirectionTag(trip.vehicle_identifier),
   };
 }

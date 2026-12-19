@@ -5,6 +5,7 @@ const {
 const {
   processTelemetryPing,
   processCrowdVote,
+  processIncidentReport,
   syncTripAfterCheckout,
 } = require('../services/transitService');
 
@@ -62,6 +63,26 @@ module.exports = (io) => {
           nextVoteAt: err.nextVoteAt,
         });
         console.error('❌ Crowd Vote Error:', err.message);
+      }
+    });
+
+    socket.on('report_incident', async ({ tripId, sessionId, incidentType, lat, lng }) => {
+      try {
+        const result = await processIncidentReport({
+          tripId,
+          sessionId: sessionId || socket.id,
+          incidentType,
+          lat,
+          lng,
+        });
+        io.emit('incident_update', result);
+      } catch (err) {
+        socket.emit('incident_error', {
+          error: err.message,
+          code: err.code,
+          distanceMeters: err.distanceMeters,
+          retryAfterSeconds: err.retryAfterSeconds,
+        });
       }
     });
 

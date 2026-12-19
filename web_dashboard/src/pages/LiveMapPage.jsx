@@ -24,6 +24,8 @@ import {
   Gauge,
   Compass,
   Clock,
+  AlertTriangle,
+  Wrench,
 } from 'lucide-react';
 import { API_BASE_URL } from '../config';
 import { supabase } from '../services/supabaseClient';
@@ -32,7 +34,9 @@ import { getDistanceMeters } from '../utils/geo';
 import {
   busTypeBadgeStyles,
   freshnessBadgeStyles,
+  incidentBadgeStyles,
   getBusTypeLabel,
+  getIncidentLabel,
   formatLastUpdatedBadge,
 } from '../utils/tripMeta';
 import { fetchRoadAlignedPolyline } from '../utils/routeGeometry';
@@ -68,15 +72,22 @@ const crowdDotHex = {
   PACKED: '#ef4444',
 };
 
-const createBusIcon = (routeCode, crowdStatus) => {
+const createBusIcon = (routeCode, crowdStatus, incidentType = null) => {
   const bg = routeColors[routeCode] || routeColors.default;
   const dot = crowdDotHex[crowdStatus] || crowdDotHex.MODERATE;
+  const alertDot =
+    incidentType === 'BREAKDOWN'
+      ? '<span style="position:absolute;top:-5px;right:-4px;background:#dc2626;color:#fff;width:15px;height:15px;border-radius:999px;font-size:10px;font-weight:900;display:flex;align-items:center;justify-content:center;border:1.5px solid #fff;">!</span>'
+      : incidentType === 'HEAVY_TRAFFIC'
+        ? '<span style="position:absolute;top:-5px;right:-4px;background:#d97706;color:#fff;width:15px;height:15px;border-radius:999px;font-size:10px;font-weight:900;display:flex;align-items:center;justify-content:center;border:1.5px solid #fff;">!</span>'
+        : '';
   return new L.DivIcon({
     html: `
       <div style="position:relative;display:inline-flex;align-items:center;gap:5px;background:${bg};color:#ffffff;padding:5px 10px;border-radius:999px;font-weight:700;font-size:12px;font-family:'Plus Jakarta Sans',system-ui,sans-serif;box-shadow:0 4px 12px rgba(15,23,42,0.28);border:2px solid #ffffff;white-space:nowrap;">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6v6"/><path d="M15 6v6"/><path d="M2 12h19.6"/><path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/><circle cx="7" cy="18" r="2"/><path d="M9 18h5"/><circle cx="16" cy="18" r="2"/></svg>
         <span>${routeCode || 'BUS'}</span>
         <span style="width:8px;height:8px;border-radius:999px;background:${dot};border:1.5px solid #ffffff;display:inline-block;"></span>
+        ${alertDot}
       </div>`,
     className: '',
     iconSize: [74, 30],
@@ -354,6 +365,12 @@ export default function LiveMapPage() {
   const handleCrowdUpdated = useCallback((tripId, crowdStatus) => {
     setTrips((prev) =>
       prev.map((t) => (t.id === tripId ? { ...t, crowd_status: crowdStatus } : t))
+    );
+  }, []);
+
+  const handleIncidentUpdated = useCallback((tripId, incident) => {
+    setTrips((prev) =>
+      prev.map((t) => (t.id === tripId ? { ...t, incident } : t))
     );
   }, []);
 
@@ -832,6 +849,21 @@ export default function LiveMapPage() {
             </span>
           </div>
 
+          {trip.incident?.type && (
+            <div
+              className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold flex items-center gap-1.5 ${
+                incidentBadgeStyles[trip.incident.type] || incidentBadgeStyles.HEAVY_TRAFFIC
+              }`}
+            >
+              {trip.incident.type === 'BREAKDOWN' ? (
+                <Wrench className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>{getIncidentLabel(trip.incident, t)}</span>
+            </div>
+          )}
+
           {trip.stopEta ? (
             <div className="bg-emerald-50/80 px-3 py-2 rounded-xl border border-emerald-200/80 flex justify-between items-center">
               <div>
@@ -1132,6 +1164,7 @@ export default function LiveMapPage() {
             onTripBoarded={handleTripBoarded}
             onTelemetrySent={handleTelemetrySent}
             onCrowdUpdated={handleCrowdUpdated}
+            onIncidentUpdated={handleIncidentUpdated}
             t={t}
           />
         ) : activeTab === 'finder' ? (
@@ -1233,7 +1266,11 @@ export default function LiveMapPage() {
                   <Marker
                     key={trip.id}
                     position={[trip.current_lat, trip.current_lng]}
-                    icon={createBusIcon(trip.routes?.route_code, trip.crowd_status)}
+                    icon={createBusIcon(
+                      trip.routes?.route_code,
+                      trip.crowd_status,
+                      trip.incident?.type
+                    )}
                   >
                     <Popup>
                       <div className="text-slate-900 text-xs flex flex-col gap-1">
@@ -1244,6 +1281,16 @@ export default function LiveMapPage() {
                           {getBusTypeLabel(trip.bus_type, t)} •{' '}
                           {t.crowd[trip.crowd_status]?.label || trip.crowd_status}
                         </span>
+                        {trip.incident?.type && (
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-bold w-fit ${
+                              incidentBadgeStyles[trip.incident.type] ||
+                              incidentBadgeStyles.HEAVY_TRAFFIC
+                            }`}
+                          >
+                            {getIncidentLabel(trip.incident, t)}
+                          </span>
+                        )}
                         <span>
                           →{' '}
                           {trip.direction === 'INBOUND'
@@ -1370,6 +1417,21 @@ export default function LiveMapPage() {
                                   trip.active_commuters_count || 1
                                 )}`}
                           </div>
+                          {trip.incident?.type && (
+                            <div
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-bold w-fit ${
+                                incidentBadgeStyles[trip.incident.type] ||
+                                incidentBadgeStyles.HEAVY_TRAFFIC
+                              }`}
+                            >
+                              {trip.incident.type === 'BREAKDOWN' ? (
+                                <Wrench className="w-2.5 h-2.5" />
+                              ) : (
+                                <AlertTriangle className="w-2.5 h-2.5" />
+                              )}
+                              <span>{getIncidentLabel(trip.incident, t)}</span>
+                            </div>
+                          )}
                           {updatedBadge && (
                             <div className="flex items-center gap-1 text-[10px] font-medium text-slate-500">
                               <Clock className="w-2.5 h-2.5" />
@@ -1414,6 +1476,7 @@ export default function LiveMapPage() {
               onTripBoarded={handleTripBoarded}
               onTelemetrySent={handleTelemetrySent}
               onCrowdUpdated={handleCrowdUpdated}
+              onIncidentUpdated={handleIncidentUpdated}
               t={t}
             />
           </div>

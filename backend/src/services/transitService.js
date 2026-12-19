@@ -8,13 +8,21 @@ const {
 const { calculateNextStationETA } = require('./etaCalculator');
 const { getRouteGeometry } = require('./routeGeometryService');
 const { getTripDirection } = require('./directionHelper');
+const {
+  INCIDENT_TYPES,
+  normalizeIncidentType,
+  encodeIncidentTag,
+  setCachedTripIncident,
+} = require('./incidentHelper');
 
 const VALID_CROWD_LEVELS = new Set(['LOW', 'MODERATE', 'HIGH', 'PACKED']);
 const MAX_VOTE_PROXIMITY_METERS = 500;
 const AUTO_CHECKOUT_GEOFENCE_METERS = 250;
 const VOTE_RATE_LIMIT_MINUTES = 15;
 const VOTE_RATE_LIMIT_MS = VOTE_RATE_LIMIT_MINUTES * 60 * 1000;
+const INCIDENT_RATE_LIMIT_MS = 2 * 60 * 1000; // 2 min cooldown per session per incident type
 const tripMetaCache = new Map();
+const incidentSessionCooldowns = new Map();
 
 function toGeolibPoint(pt) {
   if (Array.isArray(pt) && pt.length >= 2) {
@@ -205,23 +213,17 @@ async function processTelemetryPing({ tripId, sessionId, lat, lng, speed = 0 }) 
   };
 }
 
-async function processCrowdVote({ tripId, sessionId, crowdLevel, lat, lng }) {
-  const normalizedLevel = String(crowdLevel || '').toUpperCase();
-  if (!VALID_CROWD_LEVELS.has(normalizedLevel)) {
-    throw createValidationError(
-      'Invalid crowdLevel. Expected LOW, MODERATE, HIGH, or PACKED.',
-      400,
-      'INVALID_CROWD_LEVEL'
-    );
-  }
-
+async function validateTripActionProximity({
+  tripId,
+  sessionId,
+  lat,
+  lng,
+  sessionMissingMsg,
+  selectColumns = 'id, status, current_lat, current_lng',
+}) {
   const normalizedSession = typeof sessionId === 'string' ? sessionId.trim() : '';
   if (!normalizedSession) {
-    throw createValidationError(
-      'Session ID is required to submit a crowd vote.',
-      400,
-      'SESSION_REQUIRED'
-    );
+    throw createValidationError(sessionMissingMsg, 400, 'SESSION_REQUIRED');
   }
 
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
@@ -234,7 +236,7 @@ async function processCrowdVote({ tripId, sessionId, crowdLevel, lat, lng }) {
 
   const { data: tripRow, error: tripErr } = await supabase
     .from('active_trips')
-    .select('id, status, current_lat, current_lng')
+    .select(selectColumns)
     .eq('id', tripId)
     .maybeSingle();
 
@@ -258,13 +260,34 @@ async function processCrowdVote({ tripId, sessionId, crowdLevel, lat, lng }) {
 
     if (distanceMeters > MAX_VOTE_PROXIMITY_METERS) {
       throw createValidationError(
-        `You are ${distanceMeters}m away from this bus. You must be within ${MAX_VOTE_PROXIMITY_METERS}m to vote.`,
+        `You are ${distanceMeters}m away from this bus. You must be within ${MAX_VOTE_PROXIMITY_METERS}m to report.`,
         403,
         'TOO_FAR_FROM_BUS',
         { distanceMeters, maxDistanceMeters: MAX_VOTE_PROXIMITY_METERS }
       );
     }
   }
+
+  return { normalizedSession, tripRow, distanceMeters };
+}
+
+async function processCrowdVote({ tripId, sessionId, crowdLevel, lat, lng }) {
+  const normalizedLevel = String(crowdLevel || '').toUpperCase();
+  if (!VALID_CROWD_LEVELS.has(normalizedLevel)) {
+    throw createValidationError(
+      'Invalid crowdLevel. Expected LOW, MODERATE, HIGH, or PACKED.',
+      400,
+      'INVALID_CROWD_LEVEL'
+    );
+  }
+
+  const { normalizedSession, distanceMeters } = await validateTripActionProximity({
+    tripId,
+    sessionId,
+    lat,
+    lng,
+    sessionMissingMsg: 'Session ID is required to submit a crowd vote.',
+  });
 
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
@@ -347,6 +370,101 @@ async function processCrowdVote({ tripId, sessionId, crowdLevel, lat, lng }) {
   };
 }
 
+function isMissingIncidentColumnError(err) {
+  if (!err) return false;
+  const msg = String(err.message || '').toLowerCase();
+  return (
+    err.code === 'PGRST204' ||
+    ((msg.includes('incident_type') || msg.includes('incident_reported_at')) &&
+      msg.includes('column'))
+  );
+}
+
+async function processIncidentReport({ tripId, sessionId, incidentType, lat, lng }) {
+  const normalizedIncident = normalizeIncidentType(incidentType);
+  if (!normalizedIncident) {
+    throw createValidationError(
+      'Invalid incidentType. Expected HEAVY_TRAFFIC, BREAKDOWN, or CLEAR.',
+      400,
+      'INVALID_INCIDENT_TYPE'
+    );
+  }
+
+  const { normalizedSession, tripRow, distanceMeters } =
+    await validateTripActionProximity({
+      tripId,
+      sessionId,
+      lat,
+      lng,
+      sessionMissingMsg: 'Session ID is required to report an incident.',
+      selectColumns: 'id, status, current_lat, current_lng, vehicle_identifier',
+    });
+
+  const nowMs = Date.now();
+  const cooldownKey = `${tripId}:${normalizedSession}:${normalizedIncident}`;
+  const prevReportAt = incidentSessionCooldowns.get(cooldownKey);
+  if (
+    normalizedIncident !== INCIDENT_TYPES.CLEAR &&
+    prevReportAt &&
+    nowMs - prevReportAt < INCIDENT_RATE_LIMIT_MS
+  ) {
+    const retryAfterSeconds = Math.max(
+      1,
+      Math.ceil((prevReportAt + INCIDENT_RATE_LIMIT_MS - nowMs) / 1000)
+    );
+    throw createValidationError(
+      'You already reported this alert recently.',
+      429,
+      'INCIDENT_RATE_LIMITED',
+      { retryAfterSeconds }
+    );
+  }
+
+  const nowIso = new Date(nowMs).toISOString();
+  const nextIncident =
+    normalizedIncident === INCIDENT_TYPES.CLEAR
+      ? null
+      : { type: normalizedIncident, reportedAt: nowIso };
+
+  let { error: updateErr } = await supabase
+    .from('active_trips')
+    .update({
+      incident_type: nextIncident ? nextIncident.type : null,
+      incident_reported_at: nextIncident ? nextIncident.reportedAt : null,
+    })
+    .eq('id', tripId);
+
+  if (updateErr && isMissingIncidentColumnError(updateErr)) {
+    const updatedIdentifier = encodeIncidentTag(
+      tripRow.vehicle_identifier,
+      nextIncident
+    );
+    ({ error: updateErr } = await supabase
+      .from('active_trips')
+      .update({ vehicle_identifier: updatedIdentifier })
+      .eq('id', tripId));
+  }
+
+  if (updateErr) {
+    throw new Error(updateErr.message);
+  }
+
+  setCachedTripIncident(tripId, nextIncident);
+  if (normalizedIncident === INCIDENT_TYPES.CLEAR) {
+    for (const key of incidentSessionCooldowns.keys()) {
+      if (key.startsWith(`${tripId}:`)) incidentSessionCooldowns.delete(key);
+    }
+  } else {
+    incidentSessionCooldowns.set(cooldownKey, nowMs);
+  }
+
+  return {
+    tripId,
+    incident: nextIncident,
+    distanceMeters,
+  };
+}
+
 module.exports = {
   VALID_CROWD_LEVELS,
   MAX_VOTE_PROXIMITY_METERS,
@@ -358,4 +476,5 @@ module.exports = {
   syncTripAfterCheckout,
   processTelemetryPing,
   processCrowdVote,
+  processIncidentReport,
 };

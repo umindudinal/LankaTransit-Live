@@ -13,6 +13,16 @@ export const freshnessBadgeStyles = {
   stale: 'bg-amber-50 text-amber-700 border-amber-200',
 };
 
+export const incidentBadgeStyles = {
+  HEAVY_TRAFFIC: 'bg-amber-50 text-amber-900 border-amber-300',
+  BREAKDOWN: 'bg-red-50 text-red-800 border-red-300',
+};
+
+export function getIncidentLabel(incident, t) {
+  if (!incident?.type) return '';
+  return t.incidentTypes?.[incident.type]?.label || incident.type;
+}
+
 export function getBusTypeLabel(busType, t) {
   const key = busType && t.busTypes?.[busType] ? busType : 'NORMAL';
   return t.busTypes?.[key] || 'Normal';

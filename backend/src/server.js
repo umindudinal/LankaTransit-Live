@@ -20,6 +20,7 @@ const {
 const {
   processTelemetryPing,
   processCrowdVote,
+  processIncidentReport,
   syncTripAfterCheckout,
 } = require('./services/transitService');
 const {
@@ -132,6 +133,37 @@ app.post('/api/trips/:tripId/vote', async (req, res) => {
       retryAfterMinutes: err.retryAfterMinutes,
       nextVoteAt: err.nextVoteAt,
       previousCrowdLevel: err.previousCrowdLevel,
+    });
+  }
+});
+
+// REST Traffic / Breakdown incident alert endpoint (500m GPS proximity validated)
+app.post('/api/trips/:tripId/incident', async (req, res) => {
+  try {
+    const { tripId } = req.params;
+    const { incidentType, sessionId, lat, lng } = req.body || {};
+
+    const result = await processIncidentReport({
+      tripId,
+      sessionId,
+      incidentType,
+      lat,
+      lng,
+    });
+
+    io?.emit('incident_update', result);
+    res.json(result);
+  } catch (err) {
+    const status = err.statusCode || 500;
+    if (err.retryAfterSeconds) {
+      res.set('Retry-After', String(err.retryAfterSeconds));
+    }
+    res.status(status).json({
+      error: err.message,
+      code: err.code,
+      distanceMeters: err.distanceMeters,
+      maxDistanceMeters: err.maxDistanceMeters,
+      retryAfterSeconds: err.retryAfterSeconds,
     });
   }
 });

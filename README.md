@@ -67,6 +67,7 @@ flowchart LR
 - **Origin → Destination Route Finder (`Find Bus`):** Lets commuters search from any origin stop (or nearest GPS stop) to any destination without knowing route numbers, returning **direct buses** (with required `OUTBOUND`/`INBOUND` direction and live active bus count) plus **1-transfer connections** (`<= 350m` walk) with one-tap map filtering.
 - **Onboard Live Sharing, Wake Lock & 250m Auto Check-Out (Geofencing):** Browser `Geolocation.watchPosition` telemetry streaming paired with the **Screen Wake Lock API** so the screen stays awake while sharing, plus automatic **250m route geofencing** on both the client and backend that ends sharing (`autoCheckedOut: true`) if a rider walks > 250m off the bus corridor after alighting.
 - **4-Tier Crowd Voting with GPS Proximity & Rate-Limiting:** Commuters report cabin occupancy as `LOW`, `MODERATE`, `HIGH`, or `PACKED`; the backend verifies voter `(lat, lng)` is within **500m** of the active bus, rate-limits each `sessionId` to **1 vote per bus every 15 minutes** (`429 VOTE_RATE_LIMITED`), and broadcasts the dominant occupancy status.
+- **Traffic & Breakdown Quick Alerts:** Commuters within **500m** can tap quick buttons to report **Heavy Traffic** (auto-expires after 20 min) or **Breakdown** (45 min) or clear resolved alerts, displaying warning badges on bus cards and map markers.
 - **Two-Way Direction Support (`OUTBOUND` / `INBOUND`):** Riders choose their destination direction when boarding, preventing opposite-direction buses from colliding during 250m proximity matching, while reversing stop sequences and ETA calculations dynamically.
 - **QR Sticker Deep-Linking:** Opening the PWA with `?route=138&bus=WP-NB-4521&dir=INBOUND` opens the **Onboard** tab pre-filled for one-tap bus check-in.
 
@@ -157,6 +158,7 @@ Commuter Crowd Tracker/
 │       │   ├── busTypeHelper.js        # Normal / Semi-Luxury / AC / Express normalization & tag fallback
 │       │   ├── directionHelper.js      # Two-way direction normalization & station reversal
 │       │   ├── etaCalculator.js        # Road-distance & direction-aware next-stop / approaching-bus ETA
+│       │   ├── incidentHelper.js       # Heavy Traffic / Breakdown alert normalization, TTL & tag fallback
 │       │   ├── roadDistanceHelper.js   # Along-road polyline projection & geometry cache
 │       │   ├── routeFinderService.js   # Origin -> Destination direct & 1-transfer route finder
 │       │   ├── routeGeometryService.js # Memory + Supabase + OSRM polyline cache service
@@ -286,6 +288,7 @@ npm run preview
 | `POST` | `/api/trips/board` | Match rider to an active trip (by plate or within `250m`) or start a new trip |
 | `POST` | `/api/trips/:tripId/ping` | Submit live GPS coordinates & speed for a trip (enforces 250m route geofence auto check-out) |
 | `POST` | `/api/trips/:tripId/vote` | Submit cabin crowd vote (`LOW`, `MODERATE`, `HIGH`, `PACKED`) with 500m GPS proximity check and 15-min rate limit |
+| `POST` | `/api/trips/:tripId/incident` | Report or clear `HEAVY_TRAFFIC` / `BREAKDOWN` / `CLEAR` alert (500m GPS proximity verified) |
 | `POST` | `/api/trips/:tripId/checkout` | Remove commuter session from active trip telemetry |
 | `GET` | `/api/routes` | List all transit routes ordered by `route_code` |
 | `GET` | `/api/routes/find` | Find direct and 1-transfer bus routes between `origin` and `destination` stops |

@@ -6,6 +6,8 @@ import {
   CheckCircle2,
   Sun,
   AlertCircle,
+  AlertTriangle,
+  Wrench,
   Bus,
 } from 'lucide-react';
 import { API_BASE_URL } from '../config';
@@ -48,6 +50,23 @@ const PING_THROTTLE_MS = 3000;
 const AUTO_CHECKOUT_GEOFENCE_METERS = 250;
 const OFF_ROUTE_CONSECUTIVE_LIMIT = 2;
 const VOTE_COOLDOWNS_STORAGE_KEY = 'lankatransit_vote_cooldowns';
+
+const INCIDENT_BUTTONS = [
+  {
+    type: 'HEAVY_TRAFFIC',
+    Icon: AlertTriangle,
+    iconColor: 'text-amber-600',
+    idle: 'border-slate-200 bg-white hover:border-amber-400 text-slate-800',
+    active: 'border-amber-500 bg-amber-50 text-amber-950 ring-2 ring-amber-400/30',
+  },
+  {
+    type: 'BREAKDOWN',
+    Icon: Wrench,
+    iconColor: 'text-red-600',
+    idle: 'border-slate-200 bg-white hover:border-red-400 text-slate-800',
+    active: 'border-red-500 bg-red-50 text-red-950 ring-2 ring-red-400/30',
+  },
+];
 
 function readVoteCooldowns() {
   try {
@@ -106,6 +125,7 @@ export default function CommuterCheckInPanel({
   onTripBoarded,
   onTelemetrySent,
   onCrowdUpdated,
+  onIncidentUpdated,
   t,
 }) {
   const [boardMode, setBoardMode] = useState('auto'); // 'auto' | 'list'
@@ -128,6 +148,8 @@ export default function CommuterCheckInPanel({
   const [nowTs, setNowTs] = useState(() => Date.now());
   const [isVoting, setIsVoting] = useState(false);
   const [voteFeedback, setVoteFeedback] = useState('');
+  const [isReportingIncident, setIsReportingIncident] = useState(false);
+  const [incidentFeedback, setIncidentFeedback] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
   const watchIdRef = useRef(null);
@@ -532,6 +554,49 @@ export default function CommuterCheckInPanel({
     }
   };
 
+  const handleReportIncident = async (incidentType) => {
+    if (!effectiveTripId || isReportingIncident) return;
+    setErrorMsg('');
+    setIncidentFeedback('');
+    setIsReportingIncident(true);
+
+    try {
+      const { lat, lng } = await getVoterCoords();
+      const res = await axios.post(
+        `${API_BASE_URL}/api/trips/${effectiveTripId}/incident`,
+        {
+          incidentType,
+          sessionId: sessionIdRef.current,
+          lat,
+          lng,
+        }
+      );
+
+      onIncidentUpdated?.(effectiveTripId, res.data?.incident ?? null);
+      const busName = activeTrip?.vehicle_identifier || 'bus';
+      if (incidentType === 'CLEAR') {
+        setIncidentFeedback(t.incidentCleared(busName));
+      } else {
+        const label = t.incidentTypes?.[incidentType]?.label || incidentType;
+        setIncidentFeedback(t.incidentSaved(label, busName));
+      }
+      setTimeout(() => setIncidentFeedback(''), 4000);
+    } catch (err) {
+      const data = err.response?.data;
+      if (data?.code === 'TOO_FAR_FROM_BUS') {
+        setErrorMsg(t.tooFarToReport(data.distanceMeters, data.maxDistanceMeters || 500));
+      } else if (data?.code === 'LOCATION_REQUIRED') {
+        setErrorMsg(t.gpsRequiredForVote);
+      } else if (data?.code === 'INCIDENT_RATE_LIMITED') {
+        setErrorMsg(t.incidentRateLimited);
+      } else {
+        setErrorMsg(data?.error || err.message);
+      }
+    } finally {
+      setIsReportingIncident(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-4">
       {/* Mode Segmented Control */}
@@ -830,6 +895,56 @@ export default function CommuterCheckInPanel({
           <div className="text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
             <span>{voteFeedback}</span>
+          </div>
+        )}
+      </div>
+
+      {/* Traffic / Breakdown Quick Alerts Card */}
+      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-bold text-slate-800">{t.incidentQuestion}</span>
+          {activeTrip?.incident?.type && (
+            <button
+              type="button"
+              disabled={isReportingIncident}
+              onClick={() => handleReportIncident('CLEAR')}
+              className="text-[11px] font-bold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-2 py-0.5 rounded-lg transition"
+            >
+              {t.incidentClear}
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          {INCIDENT_BUTTONS.map(({ type, Icon, iconColor, idle, active }) => {
+            const isSelected = activeTrip?.incident?.type === type;
+            const copy = t.incidentTypes?.[type] || { label: type, sub: '' };
+            return (
+              <button
+                key={type}
+                type="button"
+                disabled={!effectiveTripId || isReportingIncident}
+                onClick={() => handleReportIncident(type)}
+                className={`p-3 rounded-xl border text-left transition disabled:opacity-45 ${
+                  isSelected ? active : idle
+                }`}
+              >
+                <Icon className={`w-4 h-4 mb-1.5 ${iconColor}`} />
+                <div className="font-bold text-xs">{copy.label}</div>
+                <div className="text-[11px] opacity-75 mt-0.5">{copy.sub}</div>
+              </button>
+            );
+          })}
+        </div>
+
+        {isReportingIncident && (
+          <p className="text-[11px] font-medium text-slate-600">{t.verifyingLocation}</p>
+        )}
+
+        {incidentFeedback && (
+          <div className="text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+            <span>{incidentFeedback}</span>
           </div>
         )}
       </div>

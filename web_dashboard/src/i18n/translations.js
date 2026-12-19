@@ -104,6 +104,17 @@ export const translations = {
     updatedSecondsAgo: (s) => `Updated ${s}s ago`,
     updatedMinutesAgo: (m) => `Updated ${m}m ago`,
     updatedHoursAgo: (h) => `Updated ${h}h ago`,
+    incidentQuestion: 'Report Road or Bus Alert',
+    incidentClear: 'Clear alert',
+    incidentTypes: {
+      HEAVY_TRAFFIC: { label: 'Heavy Traffic', sub: 'Slow road ahead' },
+      BREAKDOWN: { label: 'Breakdown', sub: 'Bus stopped / issue' },
+    },
+    incidentSaved: (label, id) => `Reported "${label}" for ${id}`,
+    incidentCleared: (id) => `Cleared active alert for ${id}`,
+    tooFarToReport: (dist, max) =>
+      `You are ${dist}m away from this bus. You must be within ${max}m to send an alert.`,
+    incidentRateLimited: 'You already reported this alert recently.',
   },
   si: {
     brandName: 'LankaTransit',
@@ -210,5 +221,16 @@ export const translations = {
     updatedSecondsAgo: (s) => `තත්. ${s}කට පෙර`,
     updatedMinutesAgo: (m) => `විනාඩි ${m}කට පෙර`,
     updatedHoursAgo: (h) => `පැය ${h}කට පෙර`,
+    incidentQuestion: 'පාරේ තදබදය / බස් දෝෂ වාර්තා කරන්න',
+    incidentClear: 'දැනුම්දීම ඉවත් කරන්න',
+    incidentTypes: {
+      HEAVY_TRAFFIC: { label: 'Heavy Traffic', sub: 'පාරේ තදබදය' },
+      BREAKDOWN: { label: 'Breakdown', sub: 'බස් එක කැඩී ඇත' },
+    },
+    incidentSaved: (label, id) => `${id}: "${label}" වාර්තා කරන ලදී`,
+    incidentCleared: (id) => `${id}: කලින් තිබූ alert එක ඉවත් කරන ලදී`,
+    tooFarToReport: (dist, max) =>
+      `ඔබ බස් රථයෙන් මීටර් ${dist}ක් දුරින් සිටී. Alert යැවීමට මීටර් ${max}ක් ඇතුළත සිටිය යුතුය.`,
+    incidentRateLimited: 'ඔබ දැනටමත් මෙම alert එක ලඟදී වාර්තා කර ඇත.',
   },
 };
