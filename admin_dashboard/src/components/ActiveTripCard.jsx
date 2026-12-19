@@ -15,6 +15,7 @@ import {
 
 export default function ActiveTripCard({
   trip,
+  nowTs,
   isBusy,
   onClearIncident,
   onForceEndTrip,
@@ -87,7 +88,7 @@ export default function ActiveTripCard({
           </span>
           <span className="inline-flex items-center gap-1">
             <Clock className="w-3.5 h-3.5 text-slate-400" />
-            <span>{formatRelativeTime(trip.last_updated)}</span>
+            <span>{formatRelativeTime(trip.last_updated, nowTs)}</span>
           </span>
         </div>
         <button

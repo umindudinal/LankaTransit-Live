@@ -8,7 +8,7 @@ import {
 import { translateDriverError } from '../utils/driverSession';
 import { getDriverSessionId } from '../utils/tripMeta';
 
-const PING_THROTTLE_MS = 3000;
+const PING_THROTTLE_MS = 1000;
 
 export function useDriverShift({ driverSession, t }) {
   const [direction, setDirection] = useState('OUTBOUND');

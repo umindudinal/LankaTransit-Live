@@ -7,6 +7,7 @@ import {
 
 export default function BusCard({
   bus,
+  nowTs,
   isBusy,
   confirmingDelete,
   onVerifyToggle,
@@ -60,7 +61,7 @@ export default function BusCard({
           </a>
           <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-slate-400">
             <Clock className="w-3 h-3" />
-            {formatRelativeTime(bus.created_at)}
+            {formatRelativeTime(bus.created_at, nowTs)}
           </span>
         </div>
       </div>

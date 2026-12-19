@@ -119,7 +119,7 @@ export default function DriverRegisterPage({
               value={plateInput}
               onChange={(e) => setPlateInput(e.target.value)}
               placeholder={t.platePlaceholder}
-              className="w-full h-10 bg-slate-50 text-slate-900 text-sm font-semibold uppercase rounded-lg px-3 border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/15"
+              className="w-full h-10 bg-slate-50 text-slate-900 text-sm font-semibold uppercase rounded-lg px-3 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
             />
           </div>
 
@@ -130,7 +130,7 @@ export default function DriverRegisterPage({
             <select
               value={effectiveRouteId}
               onChange={(e) => setRouteId(e.target.value)}
-              className="w-full h-10 bg-slate-50 text-slate-900 text-sm font-semibold rounded-lg px-3 border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/15"
+              className="w-full h-10 bg-slate-50 text-slate-900 text-sm font-semibold rounded-lg px-3 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
             >
               {routes.map((r) => (
                 <option key={r.id} value={r.id}>
@@ -173,7 +173,7 @@ export default function DriverRegisterPage({
                 value={driverName}
                 onChange={(e) => setDriverName(e.target.value)}
                 placeholder={t.driverNamePlaceholder}
-                className="w-full h-10 bg-slate-50 text-slate-900 text-sm font-medium rounded-lg px-3 border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/15"
+                className="w-full h-10 bg-slate-50 text-slate-900 text-sm font-medium rounded-lg px-3 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
               />
             </div>
             <div>
@@ -186,7 +186,7 @@ export default function DriverRegisterPage({
                 value={contactPhone}
                 onChange={(e) => setContactPhone(e.target.value)}
                 placeholder={t.driverPhonePlaceholder}
-                className="w-full h-10 bg-slate-50 text-slate-900 text-sm font-medium rounded-lg px-3 border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/15"
+                className="w-full h-10 bg-slate-50 text-slate-900 text-sm font-medium rounded-lg px-3 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
               />
             </div>
           </div>
@@ -205,7 +205,7 @@ export default function DriverRegisterPage({
                 value={pinInput}
                 onChange={(e) => setPinInput(e.target.value)}
                 placeholder={t.driverPinPlaceholder}
-                className="w-full h-10 bg-slate-50 text-slate-900 text-sm font-bold tracking-widest rounded-lg pl-3 pr-10 border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/15"
+                className="w-full h-10 bg-slate-50 text-slate-900 text-sm font-bold tracking-widest rounded-lg pl-3 pr-10 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
               />
               <button
                 type="button"

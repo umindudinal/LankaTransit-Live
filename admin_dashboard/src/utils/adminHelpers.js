@@ -88,11 +88,12 @@ export function generateStrongPin() {
   return '8392';
 }
 
-export function formatRelativeTime(isoString) {
+export function formatRelativeTime(isoString, nowMs) {
   if (!isoString) return '—';
+  const baseMs = typeof nowMs === 'number' ? nowMs : Date.now();
   const diffSec = Math.max(
     0,
-    Math.floor((Date.now() - new Date(isoString).getTime()) / 1000)
+    Math.floor((baseMs - new Date(isoString).getTime()) / 1000)
   );
   if (diffSec < 60) return `${diffSec}s ago`;
   const diffMin = Math.floor(diffSec / 60);

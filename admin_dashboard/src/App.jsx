@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, Check } from 'lucide-react';
 import AddBusModal from './components/AddBusModal';
 import AdminSidebar from './components/AdminSidebar';
@@ -17,12 +17,13 @@ import {
   forceEndAdminTrip,
   verifyAdminBus,
 } from './services/adminApi';
+import { supabase } from './services/supabaseClient';
 import {
   readStoredAdminSession,
   writeStoredAdminSession,
 } from './utils/adminHelpers';
 
-const AUTO_REFRESH_MS = 15000;
+const LIVE_POLL_MS = 1000;
 
 export default function App() {
   const [adminSession, setAdminSession] = useState(() => readStoredAdminSession());
@@ -40,8 +41,11 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [addBusModalOpen, setAddBusModalOpen] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(true);
+  const [realtimeActive, setRealtimeActive] = useState(false);
   const [lastSyncedTime, setLastSyncedTime] = useState('');
+  const [nowTs, setNowTs] = useState(() => Date.now());
 
+  const syncInFlightRef = useRef(false);
   const adminToken = adminSession?.token || '';
 
   const notifyAction = (msg) => {
@@ -60,22 +64,29 @@ export default function App() {
     async (tokenToUse, silent = false) => {
       const token = tokenToUse ?? adminToken;
       if (!token) return;
+      if (silent && syncInFlightRef.current) return;
+
+      syncInFlightRef.current = true;
       if (!silent) setLoading(true);
-      setErrorMsg('');
+      if (!silent) setErrorMsg('');
 
       try {
         const data = await fetchAdminOverview(token);
         setOverview(data);
         setLastSyncedTime(formatSyncClock());
+        setNowTs(Date.now());
       } catch (err) {
         const status = err.response?.status;
         if (status === 401 || status === 429) {
           writeStoredAdminSession(null);
           setAdminSession(null);
           setOverview(null);
+          setErrorMsg(err.response?.data?.error || err.message);
+        } else if (!silent) {
+          setErrorMsg(err.response?.data?.error || err.message);
         }
-        setErrorMsg(err.response?.data?.error || err.message);
       } finally {
+        syncInFlightRef.current = false;
         if (!silent) setLoading(false);
       }
     },
@@ -91,6 +102,7 @@ export default function App() {
         if (!active) return;
         setOverview(data);
         setLastSyncedTime(formatSyncClock());
+        setNowTs(Date.now());
       })
       .catch((err) => {
         if (!active) return;
@@ -108,12 +120,70 @@ export default function App() {
     };
   }, [adminToken, overview]);
 
+  // 1-second UI ticker so relative timestamps ("1s ago", "2s ago") update every second
+  useEffect(() => {
+    if (!adminToken || !overview) return undefined;
+    const ticker = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        setNowTs(Date.now());
+      }
+    }, 1000);
+    return () => clearInterval(ticker);
+  }, [adminToken, overview]);
+
+  // 1-second background sync when live updates are enabled
   useEffect(() => {
     if (!adminToken || !overview || !autoRefresh) return undefined;
-    const timer = setInterval(() => {
-      fetchOverview(adminToken, true);
-    }, AUTO_REFRESH_MS);
-    return () => clearInterval(timer);
+    const syncNow = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) {
+        fetchOverview(adminToken, true);
+      }
+    };
+    const timer = setInterval(syncNow, LIVE_POLL_MS);
+    document.addEventListener('visibilitychange', syncNow);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', syncNow);
+    };
+  }, [adminToken, autoRefresh, fetchOverview, overview]);
+
+  // Instant push updates via Supabase Realtime (active_trips, registered_buses, crowd_votes)
+  useEffect(() => {
+    if (!supabase || !adminToken || !overview || !autoRefresh) {
+      return undefined;
+    }
+
+    const onDbChange = () => {
+      if (document.visibilityState === 'visible') {
+        fetchOverview(adminToken, true);
+      }
+    };
+
+    const channel = supabase
+      .channel('admin-live-ops')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'active_trips' },
+        onDbChange
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'registered_buses' },
+        onDbChange
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'crowd_votes' },
+        onDbChange
+      )
+      .subscribe((status) => {
+        setRealtimeActive(status === 'SUBSCRIBED');
+      });
+
+    return () => {
+      setRealtimeActive(false);
+      supabase.removeChannel(channel);
+    };
   }, [adminToken, autoRefresh, fetchOverview, overview]);
 
   const handleAuthenticated = async (nextSession) => {
@@ -127,6 +197,7 @@ export default function App() {
     writeStoredAdminSession(null);
     setAdminSession(null);
     setOverview(null);
+    setRealtimeActive(false);
     setErrorMsg('');
     setActionNotice('');
     setMobileMenuOpen(false);
@@ -253,6 +324,7 @@ export default function App() {
           activeSection={activeSection}
           loading={loading}
           autoRefresh={autoRefresh}
+          realtimeActive={realtimeActive}
           lastSyncedLabel={lastSyncedTime}
           onToggleAutoRefresh={() => setAutoRefresh((prev) => !prev)}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
@@ -278,10 +350,7 @@ export default function App() {
           {activeSection === 'overview' && (
             <OverviewPage
               overview={overview}
-              busyId={busyId}
               onNavigate={handleNavigate}
-              onVerifyToggle={handleVerifyToggle}
-              onClearIncident={handleClearIncident}
             />
           )}
 
@@ -290,6 +359,7 @@ export default function App() {
               routes={overview.routes || []}
               buses={overview.buses || []}
               activeTrips={overview.activeTrips || []}
+              nowTs={nowTs}
               selectedRoute={mapRouteFilter}
               onSelectRoute={setMapRouteFilter}
               busyId={busyId}
@@ -304,6 +374,7 @@ export default function App() {
           {activeSection === 'fleet' && (
             <FleetPage
               overview={overview}
+              nowTs={nowTs}
               busFilter={busFilter}
               routeFilter={routeFilter}
               onChangeBusFilter={setBusFilter}
@@ -318,6 +389,7 @@ export default function App() {
           {activeSection === 'trips' && (
             <LiveTripsPage
               activeTrips={overview.activeTrips || []}
+              nowTs={nowTs}
               busyId={busyId}
               onClearIncident={handleClearIncident}
               onForceEndTrip={handleForceEndTrip}

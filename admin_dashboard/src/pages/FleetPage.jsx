@@ -5,6 +5,7 @@ import BusTable from '../components/BusTable';
 
 export default function FleetPage({
   overview,
+  nowTs,
   busFilter,
   routeFilter,
   onChangeBusFilter,
@@ -140,6 +141,7 @@ export default function FleetPage({
           <div className="hidden md:block">
             <BusTable
               buses={filteredBuses}
+              nowTs={nowTs}
               busyId={busyId}
               confirmDeleteId={confirmDeleteId}
               onVerifyToggle={onVerifyToggle}
@@ -153,6 +155,7 @@ export default function FleetPage({
               <BusCard
                 key={bus.id}
                 bus={bus}
+                nowTs={nowTs}
                 isBusy={busyId === bus.id}
                 confirmingDelete={confirmDeleteId === bus.id}
                 onVerifyToggle={onVerifyToggle}
@@ -169,6 +172,7 @@ export default function FleetPage({
             <BusCard
               key={bus.id}
               bus={bus}
+              nowTs={nowTs}
               isBusy={busyId === bus.id}
               confirmingDelete={confirmDeleteId === bus.id}
               onVerifyToggle={onVerifyToggle}

@@ -27,6 +27,7 @@ export default function AdminTopbar({
   activeSection,
   loading,
   autoRefresh,
+  realtimeActive,
   lastSyncedLabel,
   onToggleAutoRefresh,
   onOpenMobileMenu,
@@ -80,7 +81,11 @@ export default function AdminTopbar({
               }`}
             />
             <span className="hidden sm:inline">
-              {autoRefresh ? 'Auto 15s' : 'Paused'}
+              {!autoRefresh
+                ? 'Paused'
+                : realtimeActive
+                  ? 'Live • Realtime'
+                  : 'Live • 1s'}
             </span>
           </button>
 

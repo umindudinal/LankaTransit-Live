@@ -4,6 +4,7 @@ import ActiveTripCard from '../components/ActiveTripCard';
 
 export default function LiveTripsPage({
   activeTrips = [],
+  nowTs,
   busyId,
   onClearIncident,
   onForceEndTrip,
@@ -71,6 +72,7 @@ export default function LiveTripsPage({
             <ActiveTripCard
               key={trip.id}
               trip={trip}
+              nowTs={nowTs}
               isBusy={busyId === trip.id}
               onClearIncident={onClearIncident}
               onForceEndTrip={onForceEndTrip}

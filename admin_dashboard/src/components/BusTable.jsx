@@ -7,6 +7,7 @@ import {
 
 export default function BusTable({
   buses,
+  nowTs,
   busyId,
   confirmDeleteId,
   onVerifyToggle,
@@ -80,7 +81,7 @@ export default function BusTable({
                     )}
                   </td>
                   <td className="py-3 px-4 text-[11px] text-slate-500 whitespace-nowrap">
-                    {formatRelativeTime(bus.created_at)}
+                    {formatRelativeTime(bus.created_at, nowTs)}
                   </td>
                   <td className="py-3 px-4 text-right">
                     <div className="inline-flex items-center justify-end gap-1.5">

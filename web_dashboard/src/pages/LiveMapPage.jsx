@@ -157,7 +157,7 @@ export default function LiveMapPage() {
   const [nowTs, setNowTs] = useState(() => Date.now());
 
   useEffect(() => {
-    const timer = setInterval(() => setNowTs(Date.now()), 5000);
+    const timer = setInterval(() => setNowTs(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
 
@@ -386,7 +386,7 @@ export default function LiveMapPage() {
       }
     };
 
-    const intervalMs = realtimeActive ? 20000 : 4000;
+    const intervalMs = realtimeActive ? 15000 : 1500;
     const intervalId = setInterval(poll, intervalMs);
     document.addEventListener('visibilitychange', poll);
 

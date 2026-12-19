@@ -87,6 +87,7 @@ export default function LiveMapPage({
   routes = [],
   buses = [],
   activeTrips = [],
+  nowTs,
   selectedRoute,
   onSelectRoute,
   busyId,
@@ -352,7 +353,7 @@ export default function LiveMapPage({
                         <div className="text-[11px] text-slate-500 flex items-center justify-between pt-1 border-t border-slate-100">
                           <span>{trip.current_speed_kmh || 0} km/h</span>
                           <span>{trip.active_commuters_count || 0} riders</span>
-                          <span>{formatRelativeTime(trip.last_updated)}</span>
+                          <span>{formatRelativeTime(trip.last_updated, nowTs)}</span>
                         </div>
 
                         {trip.incident?.type && (
@@ -497,7 +498,7 @@ export default function LiveMapPage({
                       >
                         <span className="text-slate-500">
                           {trip.current_speed_kmh || 0} km/h •{' '}
-                          {formatRelativeTime(trip.last_updated)}
+                          {formatRelativeTime(trip.last_updated, nowTs)}
                         </span>
                         <div className="flex items-center gap-1.5">
                           {trip.incident?.type && (
