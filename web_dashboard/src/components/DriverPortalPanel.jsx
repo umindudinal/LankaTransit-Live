@@ -531,7 +531,7 @@ export default function DriverPortalPanel({
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
                   {t.busTypeLabel}
                 </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                <div className="grid grid-cols-2 gap-1.5">
                   {BUS_TYPE_OPTIONS.map((optType) => (
                     <button
                       key={optType}

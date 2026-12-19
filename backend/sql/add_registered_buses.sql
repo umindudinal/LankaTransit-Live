@@ -25,3 +25,9 @@ CREATE INDEX IF NOT EXISTS idx_registered_buses_route
 ALTER TABLE public.active_trips
   ADD COLUMN IF NOT EXISTS registered_bus_id uuid REFERENCES public.registered_buses(id) ON DELETE SET NULL,
   ADD COLUMN IF NOT EXISTS is_driver_trip boolean NOT NULL DEFAULT false;
+
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.registered_buses TO anon, authenticated, service_role;
+ALTER TABLE public.registered_buses DISABLE ROW LEVEL SECURITY;
+
+NOTIFY pgrst, 'reload schema';

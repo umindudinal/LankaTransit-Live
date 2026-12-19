@@ -56,6 +56,10 @@ CREATE TABLE IF NOT EXISTS public.trip_pings (
 CREATE INDEX IF NOT EXISTS idx_trip_pings_trip_time
   ON public.trip_pings (trip_id, pinged_at DESC);
 
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.trip_pings TO anon, authenticated, service_role;
+ALTER TABLE public.trip_pings DISABLE ROW LEVEL SECURITY;
+
 -- 4. Driver Bus Registration & Verified Trips
 CREATE TABLE IF NOT EXISTS public.registered_buses (
   id uuid NOT NULL DEFAULT gen_random_uuid(),
@@ -82,6 +86,9 @@ ALTER TABLE public.active_trips
   ADD COLUMN IF NOT EXISTS registered_bus_id uuid REFERENCES public.registered_buses(id) ON DELETE SET NULL,
   ADD COLUMN IF NOT EXISTS is_driver_trip boolean NOT NULL DEFAULT false;
 
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.registered_buses TO anon, authenticated, service_role;
+ALTER TABLE public.registered_buses DISABLE ROW LEVEL SECURITY;
+
 -- 5. Enable Supabase Realtime payloads on active_trips
 ALTER TABLE public.active_trips REPLICA IDENTITY FULL;
 
@@ -97,3 +104,5 @@ BEGIN
     ALTER PUBLICATION supabase_realtime ADD TABLE public.active_trips;
   END IF;
 END $$;
+
+NOTIFY pgrst, 'reload schema';

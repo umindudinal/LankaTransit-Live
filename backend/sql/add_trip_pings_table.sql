@@ -14,6 +14,10 @@ CREATE TABLE IF NOT EXISTS trip_pings (
 CREATE INDEX IF NOT EXISTS idx_trip_pings_trip_time
   ON trip_pings (trip_id, pinged_at DESC);
 
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.trip_pings TO anon, authenticated, service_role;
+ALTER TABLE public.trip_pings DISABLE ROW LEVEL SECURITY;
+
 -- Ensure full row data & Realtime events are emitted for active_trips
 ALTER TABLE active_trips REPLICA IDENTITY FULL;
 
