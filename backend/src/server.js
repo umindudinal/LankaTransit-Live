@@ -10,6 +10,7 @@ const {
   calculateNextStationETA,
   getApproachingBusesForStop,
 } = require('./services/etaCalculator');
+const { getRouteGeometry } = require('./services/routeGeometryService');
 const { removeCommuter } = require('./services/telemetryAggregator');
 const {
   findOrCreateTrip,
@@ -180,6 +181,20 @@ app.get('/api/routes/:routeId/stations', async (req, res) => {
 
   if (error) return res.status(500).json({ error: error.message });
   res.json(data);
+});
+
+// Cached OSRM road-aligned route geometry + ordered stations
+app.get('/api/routes/:routeId/geometry', async (req, res) => {
+  try {
+    const forceRefresh = req.query.refresh === '1';
+    const data = await getRouteGeometry(req.params.routeId, { forceRefresh });
+    if (!data) {
+      return res.status(404).json({ error: 'Route not found' });
+    }
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // All bus stops across routes

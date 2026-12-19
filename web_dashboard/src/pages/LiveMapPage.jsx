@@ -142,15 +142,68 @@ export default function LiveMapPage() {
     if (!routeId || stationsByRouteRef.current[routeId]) return;
     stationsByRouteRef.current[routeId] = true;
 
+    const cacheKey = `lankatransit_geom_v2_${routeId}`;
     try {
-      const stRes = await axios.get(`${API_BASE_URL}/api/routes/${routeId}/stations`);
-      const stations = stRes.data || [];
-      const roadGeometry = await fetchRoadAlignedPolyline(stations, axios);
+      const rawCached = localStorage.getItem(cacheKey);
+      if (rawCached) {
+        const parsed = JSON.parse(rawCached);
+        if (
+          parsed?.expiresAt > Date.now() &&
+          Array.isArray(parsed.stations) &&
+          Array.isArray(parsed.roadGeometry) &&
+          parsed.roadGeometry.length >= 2
+        ) {
+          setStationsByRoute((prev) => ({
+            ...prev,
+            [routeId]: {
+              routeCode: parsed.routeCode || routeCode,
+              stations: parsed.stations,
+              roadGeometry: parsed.roadGeometry,
+            },
+          }));
+          return;
+        }
+      }
+    } catch {
+      // Ignore corrupt localStorage entry
+    }
+
+    try {
+      let stations = [];
+      let roadGeometry = [];
+      let resolvedCode = routeCode;
+
+      try {
+        const geomRes = await axios.get(`${API_BASE_URL}/api/routes/${routeId}/geometry`);
+        stations = geomRes.data?.stations || [];
+        roadGeometry = geomRes.data?.roadGeometry || [];
+        resolvedCode = geomRes.data?.routeCode || routeCode;
+      } catch {
+        const stRes = await axios.get(`${API_BASE_URL}/api/routes/${routeId}/stations`);
+        stations = stRes.data || [];
+        roadGeometry = await fetchRoadAlignedPolyline(stations, axios);
+      }
+
+      if (stations.length > 0 && roadGeometry.length >= 2) {
+        try {
+          localStorage.setItem(
+            cacheKey,
+            JSON.stringify({
+              routeCode: resolvedCode,
+              stations,
+              roadGeometry,
+              expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+            })
+          );
+        } catch {
+          // Ignore storage quota errors
+        }
+      }
 
       setStationsByRoute((prev) => ({
         ...prev,
         [routeId]: {
-          routeCode,
+          routeCode: resolvedCode,
           stations,
           roadGeometry,
         },

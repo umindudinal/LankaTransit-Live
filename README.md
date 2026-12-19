@@ -139,6 +139,7 @@ Commuter Crowd Tracker/
 │   ├── api/
 │   │   └── index.js                    # Vercel Serverless Express entrypoint
 │   ├── sql/
+│   │   ├── add_route_geometry_cache.sql # Optional road_geometry jsonb cache column on routes
 │   │   ├── add_trip_direction.sql      # Optional direction column migration for active_trips
 │   │   └── seed_colombo_routes.sql     # Idempotent PostGIS seed for routes 100, 154, 174, 190, 255
 │   └── src/
@@ -146,12 +147,14 @@ Commuter Crowd Tracker/
 │       ├── config/
 │       │   └── supabase.js             # Supabase client setup
 │       ├── scripts/
+│       │   ├── cacheRouteGeometries.js # Pre-warm OSRM road polylines into Supabase routes
 │       │   ├── seedColomboRoutes.js    # Node.js route/station seeder
 │       │   ├── importOsmBusStops.js    # OSM Overpass + OSRM intermediate bus-halt importer
 │       │   └── syncUserRoutesAndStops.js # Full 9-route (262-stop) unified sync script
 │       ├── services/
 │       │   ├── directionHelper.js      # Two-way direction normalization & station reversal
 │       │   ├── etaCalculator.js        # Direction-aware next-stop & approaching-bus ETA calculation
+│       │   ├── routeGeometryService.js # Memory + Supabase + OSRM polyline cache service
 │       │   ├── telemetryAggregator.js  # 45s TTL + 300m outlier filtering
 │       │   ├── transitService.js       # Shared REST & Socket telemetry/vote logic
 │       │   └── tripManager.js          # Proximity auto-match, dynamic creation & stale cleanup
@@ -276,6 +279,7 @@ npm run preview
 | `POST` | `/api/trips/:tripId/checkout` | Remove commuter session from active trip telemetry |
 | `GET` | `/api/routes` | List all transit routes ordered by `route_code` |
 | `GET` | `/api/routes/:routeId/stations` | Fetch ordered stations (`lat`, `lng`) for a route |
+| `GET` | `/api/routes/:routeId/geometry` | Fetch cached OSRM road-aligned polyline + ordered stations |
 | `GET` | `/api/stations` | List all stations across routes |
 | `GET` | `/api/stops/:stationName/approaching` | Filter active approaching buses for a stop sorted by ETA |
 
