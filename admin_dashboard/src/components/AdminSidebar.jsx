@@ -3,6 +3,7 @@ import {
   Bus,
   LayoutDashboard,
   LogOut,
+  Map as MapIcon,
   MapPin,
   Shield,
   X,
@@ -11,6 +12,7 @@ import { API_BASE_URL } from '../config';
 
 const NAV_ITEMS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'map', label: 'Live Map', icon: MapIcon },
   { id: 'fleet', label: 'Fleet Registry', icon: Bus },
   { id: 'trips', label: 'Live Trips', icon: Activity },
   { id: 'routes', label: 'Routes', icon: MapPin },

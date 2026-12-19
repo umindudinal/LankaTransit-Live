@@ -5,6 +5,7 @@ import AdminSidebar from './components/AdminSidebar';
 import AdminTopbar from './components/AdminTopbar';
 import AdminLoginPage from './pages/AdminLoginPage';
 import FleetPage from './pages/FleetPage';
+import LiveMapPage from './pages/LiveMapPage';
 import LiveTripsPage from './pages/LiveTripsPage';
 import OverviewPage from './pages/OverviewPage';
 import RoutesPage from './pages/RoutesPage';
@@ -29,9 +30,10 @@ export default function App() {
   const [errorMsg, setErrorMsg] = useState('');
   const [actionNotice, setActionNotice] = useState('');
 
-  const [activeSection, setActiveSection] = useState('overview'); // 'overview' | 'fleet' | 'trips' | 'routes'
+  const [activeSection, setActiveSection] = useState('overview'); // 'overview' | 'map' | 'fleet' | 'trips' | 'routes'
   const [busFilter, setBusFilter] = useState('ALL');
   const [routeFilter, setRouteFilter] = useState('ALL');
+  const [mapRouteFilter, setMapRouteFilter] = useState('ALL');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [addBusModalOpen, setAddBusModalOpen] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(true);
@@ -77,7 +79,6 @@ export default function App() {
     [adminSecret]
   );
 
-  // Initial overview fetch when secret exists in sessionStorage
   useEffect(() => {
     if (!adminSecret || overview) return undefined;
     let active = true;
@@ -104,7 +105,6 @@ export default function App() {
     };
   }, [adminSecret, overview]);
 
-  // Background polling when enabled
   useEffect(() => {
     if (!adminSecret || !overview || !autoRefresh) return undefined;
     const timer = setInterval(() => {
@@ -126,6 +126,10 @@ export default function App() {
   const handleNavigate = (section, nextBusFilter, nextRouteFilter) => {
     setActiveSection(section);
     if (nextBusFilter) setBusFilter(nextBusFilter);
+    if (section === 'map') {
+      setMapRouteFilter(nextRouteFilter || 'ALL');
+      return;
+    }
     if (nextRouteFilter) {
       setRouteFilter(nextRouteFilter);
     } else if (section === 'fleet' && !nextRouteFilter) {
@@ -271,6 +275,22 @@ export default function App() {
             />
           )}
 
+          {activeSection === 'map' && (
+            <LiveMapPage
+              routes={overview.routes || []}
+              buses={overview.buses || []}
+              activeTrips={overview.activeTrips || []}
+              selectedRoute={mapRouteFilter}
+              onSelectRoute={setMapRouteFilter}
+              busyId={busyId}
+              onClearIncident={handleClearIncident}
+              onForceEndTrip={handleForceEndTrip}
+              onInspectRouteFleet={(routeCode) =>
+                handleNavigate('fleet', 'ALL', routeCode)
+              }
+            />
+          )}
+
           {activeSection === 'fleet' && (
             <FleetPage
               overview={overview}
@@ -301,6 +321,9 @@ export default function App() {
               activeTrips={overview.activeTrips || []}
               onOpenRouteFleet={(routeCode) =>
                 handleNavigate('fleet', 'ALL', routeCode)
+              }
+              onOpenRouteMap={(routeCode) =>
+                handleNavigate('map', null, routeCode)
               }
             />
           )}

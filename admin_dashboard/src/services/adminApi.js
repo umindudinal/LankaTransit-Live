@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { API_BASE_URL } from '../config';
+import { fetchRoadAlignedPolyline } from '../utils/routeGeometry';
 
 function authHeaders(secret) {
   return { headers: { 'x-admin-secret': secret } };
@@ -52,4 +53,65 @@ export async function clearAdminTripIncident(secret, tripId) {
     authHeaders(secret)
   );
   return res.data;
+}
+
+export async function fetchRouteGeometryData(routeId, routeCode) {
+  const cacheKey = `lankatransit_geom_v2_${routeId}`;
+  try {
+    const rawCached = localStorage.getItem(cacheKey);
+    if (rawCached) {
+      const parsed = JSON.parse(rawCached);
+      if (
+        parsed?.expiresAt > Date.now() &&
+        Array.isArray(parsed.stations) &&
+        Array.isArray(parsed.roadGeometry) &&
+        parsed.roadGeometry.length >= 2
+      ) {
+        return {
+          routeCode: parsed.routeCode || routeCode,
+          stations: parsed.stations,
+          roadGeometry: parsed.roadGeometry,
+        };
+      }
+    }
+  } catch {
+    // Ignore corrupt localStorage entry
+  }
+
+  let stations;
+  let roadGeometry;
+  let resolvedCode = routeCode;
+
+  try {
+    const geomRes = await axios.get(`${API_BASE_URL}/api/routes/${routeId}/geometry`);
+    stations = geomRes.data?.stations || [];
+    roadGeometry = geomRes.data?.roadGeometry || [];
+    resolvedCode = geomRes.data?.routeCode || routeCode;
+  } catch {
+    const stRes = await axios.get(`${API_BASE_URL}/api/routes/${routeId}/stations`);
+    stations = stRes.data || [];
+    roadGeometry = await fetchRoadAlignedPolyline(stations);
+  }
+
+  if (stations.length > 0 && roadGeometry.length >= 2) {
+    try {
+      localStorage.setItem(
+        cacheKey,
+        JSON.stringify({
+          routeCode: resolvedCode,
+          stations,
+          roadGeometry,
+          expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+        })
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  return {
+    routeCode: resolvedCode,
+    stations,
+    roadGeometry,
+  };
 }

@@ -5,6 +5,10 @@ const SECTION_META = {
     title: 'Overview',
     subtitle: 'Fleet verification queue, active buses & crowd summary',
   },
+  map: {
+    title: 'Live Map & Routes',
+    subtitle: 'Interactive Colombo routes, stops & live GPS bus locations',
+  },
   fleet: {
     title: 'Fleet Registry',
     subtitle: 'Approve self-registered drivers or add verified buses',

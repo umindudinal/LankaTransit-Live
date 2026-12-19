@@ -1,4 +1,4 @@
-import { ArrowRight, BadgeCheck, Bus, Users } from 'lucide-react';
+import { ArrowRight, BadgeCheck, Bus, Map as MapIcon, Users } from 'lucide-react';
 import { getRouteColor } from '../utils/adminHelpers';
 
 export default function RoutesPage({
@@ -6,6 +6,7 @@ export default function RoutesPage({
   buses = [],
   activeTrips = [],
   onOpenRouteFleet,
+  onOpenRouteMap,
 }) {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -73,22 +74,32 @@ export default function RoutesPage({
               </div>
             </div>
 
-            <div className="flex items-center justify-between pt-1 border-t border-slate-100">
+            <div className="flex items-center justify-between pt-1 border-t border-slate-100 gap-2">
               <span
-                className={`text-[11px] font-semibold ${
+                className={`text-[11px] font-semibold truncate ${
                   pendingCount > 0 ? 'text-amber-700' : 'text-slate-500'
                 }`}
               >
                 {pendingCount > 0 ? `${pendingCount} pending` : 'All verified'}
               </span>
-              <button
-                type="button"
-                onClick={() => onOpenRouteFleet(route.route_code)}
-                className="inline-flex items-center gap-1 text-xs font-bold text-slate-800 hover:text-slate-950"
-              >
-                <span>View Buses</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
+              <div className="flex items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onOpenRouteMap(route.route_code)}
+                  className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 hover:text-slate-950"
+                >
+                  <MapIcon className="w-3.5 h-3.5" />
+                  <span>Map</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenRouteFleet(route.route_code)}
+                  className="inline-flex items-center gap-1 text-xs font-bold text-slate-900 hover:underline"
+                >
+                  <span>Fleet</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           </div>
         );
