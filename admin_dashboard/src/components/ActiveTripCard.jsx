@@ -10,6 +10,7 @@ import {
   BUS_TYPE_LABELS,
   CROWD_META,
   formatRelativeTime,
+  getRouteColor,
 } from '../utils/adminHelpers';
 
 export default function ActiveTripCard({
@@ -19,14 +20,18 @@ export default function ActiveTripCard({
   onForceEndTrip,
 }) {
   const crowd = CROWD_META[trip.crowd_status] || CROWD_META.MODERATE;
+  const routeCode = trip.routes?.route_code || 'BUS';
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col gap-3 shadow-xs">
       <div className="flex items-start justify-between gap-2">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="px-2 py-0.5 rounded-md bg-slate-900 text-white text-xs font-extrabold">
-              {trip.routes?.route_code || 'BUS'}
+            <span
+              style={{ backgroundColor: getRouteColor(routeCode) }}
+              className="px-2 py-0.5 rounded-md text-white text-xs font-extrabold"
+            >
+              {routeCode}
             </span>
             <span className="text-sm font-extrabold text-slate-900">
               {trip.vehicle_identifier}

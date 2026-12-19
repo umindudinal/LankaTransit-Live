@@ -9,6 +9,23 @@ export const BUS_TYPE_LABELS = {
 
 export const BUS_TYPE_OPTIONS = ['NORMAL', 'SEMI_LUXURY', 'AC', 'EXPRESS'];
 
+export const ROUTE_COLORS = {
+  '138': '#1d4ed8',
+  '120': '#7c3aed',
+  '177': '#c2410c',
+  '100': '#059669',
+  '154': '#db2777',
+  '190': '#0284c7',
+  '174': '#d97706',
+  '255': '#4f46e5',
+  '280': '#be123c',
+  default: '#0f766e',
+};
+
+export function getRouteColor(routeCode) {
+  return ROUTE_COLORS[routeCode] || ROUTE_COLORS.default;
+}
+
 export const CROWD_META = {
   LOW: {
     label: 'Seats Available',
@@ -19,14 +36,14 @@ export const CROWD_META = {
   MODERATE: {
     label: 'Moderate',
     shortLabel: 'Moderate',
-    badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
-    barClass: 'bg-sky-500',
+    badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
+    barClass: 'bg-amber-500',
   },
   HIGH: {
     label: 'Standing',
     shortLabel: 'High',
-    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
-    barClass: 'bg-amber-500',
+    badgeClass: 'bg-orange-50 text-orange-700 border-orange-200',
+    barClass: 'bg-orange-500',
   },
   PACKED: {
     label: 'Packed',

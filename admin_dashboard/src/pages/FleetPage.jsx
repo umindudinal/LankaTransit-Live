@@ -44,7 +44,6 @@ export default function FleetPage({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Toolbar */}
       <div className="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs flex flex-col lg:flex-row gap-3 justify-between lg:items-center">
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex bg-slate-100 border border-slate-200 p-1 rounded-xl gap-1">
@@ -124,7 +123,7 @@ export default function FleetPage({
           <button
             type="button"
             onClick={onOpenAddBus}
-            className="min-h-9.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition shrink-0"
+            className="min-h-9.5 px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 transition shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Add Verified Bus</span>
@@ -132,7 +131,6 @@ export default function FleetPage({
         </div>
       </div>
 
-      {/* Results */}
       {filteredBuses.length === 0 ? (
         <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-xs text-slate-500">
           No matching registered buses found for this filter.

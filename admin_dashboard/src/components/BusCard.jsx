@@ -1,5 +1,9 @@
 import { BadgeCheck, Clock, Phone, ShieldOff, Trash2 } from 'lucide-react';
-import { BUS_TYPE_LABELS, formatRelativeTime } from '../utils/adminHelpers';
+import {
+  BUS_TYPE_LABELS,
+  formatRelativeTime,
+  getRouteColor,
+} from '../utils/adminHelpers';
 
 export default function BusCard({
   bus,
@@ -10,13 +14,18 @@ export default function BusCard({
   onCancelDelete,
   onConfirmDelete,
 }) {
+  const routeCode = bus.routes?.route_code || 'BUS';
+
   return (
     <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col gap-3 shadow-xs">
       <div className="flex items-start justify-between gap-2">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="px-2 py-0.5 rounded-md bg-slate-900 text-white text-xs font-extrabold">
-              {bus.routes?.route_code || 'BUS'}
+            <span
+              style={{ backgroundColor: getRouteColor(routeCode) }}
+              className="px-2 py-0.5 rounded-md text-white text-xs font-extrabold"
+            >
+              {routeCode}
             </span>
             <span className="text-sm font-extrabold text-slate-900">
               {bus.vehicle_identifier}
@@ -29,11 +38,11 @@ export default function BusCard({
         </div>
 
         {bus.is_verified ? (
-          <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+          <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
             <BadgeCheck className="w-3.5 h-3.5" /> Verified
           </span>
         ) : (
-          <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
+          <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
             Pending
           </span>
         )}

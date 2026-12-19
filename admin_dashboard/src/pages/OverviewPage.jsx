@@ -2,7 +2,12 @@ import { AlertTriangle, ArrowRight, BadgeCheck, CheckCircle2, Phone } from 'luci
 import AdminStatsGrid from '../components/AdminStatsGrid';
 import CrowdTelemetryCard from '../components/CrowdTelemetryCard';
 import RouteFleetChart from '../components/RouteFleetChart';
-import { BUS_TYPE_LABELS, CROWD_META, formatRelativeTime } from '../utils/adminHelpers';
+import {
+  BUS_TYPE_LABELS,
+  CROWD_META,
+  formatRelativeTime,
+  getRouteColor,
+} from '../utils/adminHelpers';
 
 export default function OverviewPage({
   overview,
@@ -19,14 +24,13 @@ export default function OverviewPage({
     .slice(0, 5);
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <AdminStatsGrid
         stats={stats}
         activeTrips={activeTrips}
         onNavigate={onNavigate}
       />
 
-      {/* Analytics Widgets Row */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
         <div className="xl:col-span-7">
           <RouteFleetChart
@@ -44,49 +48,52 @@ export default function OverviewPage({
         </div>
       </div>
 
-      {/* Action Queues Row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Pending Approvals Queue */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col gap-3.5">
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-extrabold text-slate-900">
+              <h2 className="text-xs font-extrabold text-slate-900">
                 Pending Driver Approvals
               </h2>
               <p className="text-[11px] text-slate-500">
-                Review recently self-registered buses
+                Buses awaiting admin verification
               </p>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('fleet', 'PENDING')}
-              className="inline-flex items-center gap-1 text-xs font-bold text-slate-700 hover:text-slate-950"
+              className="inline-flex items-center gap-1 text-xs font-bold text-slate-700 hover:text-slate-900"
             >
-              <span>View Queue</span>
+              <span>View All</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
 
           {pendingBuses.length === 0 ? (
-            <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/80 p-5 flex items-center gap-3 text-emerald-800">
-              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+            <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 flex items-center gap-2.5 text-emerald-800">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
               <div className="text-xs font-semibold">
-                All registered buses are verified. Zero pending applications.
+                All registered buses are verified.
               </div>
             </div>
           ) : (
-            <div className="divide-y divide-slate-100 border border-slate-100 rounded-xl overflow-hidden">
+            <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
               {pendingBuses.map((bus) => {
                 const isBusy = busyId === bus.id;
+                const routeCode = bus.routes?.route_code || 'BUS';
                 return (
                   <div
                     key={bus.id}
-                    className="p-3 bg-white hover:bg-slate-50/70 flex items-center justify-between gap-3 transition"
+                    className="p-3 bg-white hover:bg-slate-50 flex items-center justify-between gap-3 transition"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="px-1.5 py-0.5 rounded bg-slate-900 text-white text-[10px] font-extrabold">
-                          {bus.routes?.route_code || 'BUS'}
+                        <span
+                          style={{ backgroundColor: getRouteColor(routeCode) }}
+                          className="px-1.5 py-0.5 rounded text-white text-[10px] font-extrabold shrink-0"
+                        >
+                          {routeCode}
                         </span>
                         <span className="text-xs font-extrabold text-slate-900 truncate">
                           {bus.vehicle_identifier}
@@ -120,20 +127,20 @@ export default function OverviewPage({
         </div>
 
         {/* Live Trips & Alerts Preview */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col gap-3.5">
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-extrabold text-slate-900">
+              <h2 className="text-xs font-extrabold text-slate-900">
                 Active Trips & Road Alerts
               </h2>
               <p className="text-[11px] text-slate-500">
-                Live telemetry stream & incidents requiring attention
+                Live GPS feeds & incident reports
               </p>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('trips')}
-              className="inline-flex items-center gap-1 text-xs font-bold text-slate-700 hover:text-slate-950"
+              className="inline-flex items-center gap-1 text-xs font-bold text-slate-700 hover:text-slate-900"
             >
               <span>All Trips</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -141,22 +148,26 @@ export default function OverviewPage({
           </div>
 
           {topTrips.length === 0 ? (
-            <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-5 text-center text-xs text-slate-500">
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 text-center text-xs text-slate-500">
               No active buses running right now.
             </div>
           ) : (
-            <div className="divide-y divide-slate-100 border border-slate-100 rounded-xl overflow-hidden">
+            <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
               {topTrips.map((trip) => {
                 const crowd = CROWD_META[trip.crowd_status] || CROWD_META.MODERATE;
+                const routeCode = trip.routes?.route_code || 'BUS';
                 return (
                   <div
                     key={trip.id}
-                    className="p-3 bg-white hover:bg-slate-50/70 flex items-center justify-between gap-3 transition"
+                    className="p-3 bg-white hover:bg-slate-50 flex items-center justify-between gap-3 transition"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="px-1.5 py-0.5 rounded bg-slate-900 text-white text-[10px] font-extrabold">
-                          {trip.routes?.route_code || 'BUS'}
+                        <span
+                          style={{ backgroundColor: getRouteColor(routeCode) }}
+                          className="px-1.5 py-0.5 rounded text-white text-[10px] font-extrabold shrink-0"
+                        >
+                          {routeCode}
                         </span>
                         <span className="text-xs font-extrabold text-slate-900">
                           {trip.vehicle_identifier}

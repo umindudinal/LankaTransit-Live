@@ -1,5 +1,9 @@
 import { BadgeCheck, Phone, ShieldOff, Trash2 } from 'lucide-react';
-import { BUS_TYPE_LABELS, formatRelativeTime } from '../utils/adminHelpers';
+import {
+  BUS_TYPE_LABELS,
+  formatRelativeTime,
+  getRouteColor,
+} from '../utils/adminHelpers';
 
 export default function BusTable({
   buses,
@@ -15,19 +19,20 @@ export default function BusTable({
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="bg-slate-50/90 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              <th className="py-3 px-4">Vehicle & Type</th>
-              <th className="py-3 px-4">Route</th>
-              <th className="py-3 px-4">Driver & Contact</th>
-              <th className="py-3 px-4">Status</th>
-              <th className="py-3 px-4">Added</th>
-              <th className="py-3 px-4 text-right">Actions</th>
+            <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500">
+              <th className="py-2.5 px-4">Bus & Type</th>
+              <th className="py-2.5 px-4">Route</th>
+              <th className="py-2.5 px-4">Driver</th>
+              <th className="py-2.5 px-4">Status</th>
+              <th className="py-2.5 px-4">Added</th>
+              <th className="py-2.5 px-4 text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-xs">
             {buses.map((bus) => {
               const isBusy = busyId === bus.id;
               const confirmingDelete = confirmDeleteId === bus.id;
+              const routeCode = bus.routes?.route_code || 'BUS';
               return (
                 <tr key={bus.id} className="hover:bg-slate-50/70 transition">
                   <td className="py-3 px-4">
@@ -40,8 +45,11 @@ export default function BusTable({
                   </td>
                   <td className="py-3 px-4">
                     <div className="flex items-center gap-2">
-                      <span className="px-2 py-0.5 rounded-md bg-slate-900 text-white text-[11px] font-extrabold">
-                        {bus.routes?.route_code || 'BUS'}
+                      <span
+                        style={{ backgroundColor: getRouteColor(routeCode) }}
+                        className="px-2 py-0.5 rounded-md text-white text-[11px] font-extrabold shrink-0"
+                      >
+                        {routeCode}
                       </span>
                       <span className="text-slate-600 font-medium truncate max-w-44">
                         {bus.routes?.name}
