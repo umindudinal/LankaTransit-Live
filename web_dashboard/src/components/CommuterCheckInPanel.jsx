@@ -49,6 +49,7 @@ export default function CommuterCheckInPanel({
   routes = [],
   initialRouteCode = '',
   initialBusId = '',
+  initialDirection = '',
   onTripBoarded,
   onTelemetrySent,
   onCrowdUpdated,
@@ -56,6 +57,9 @@ export default function CommuterCheckInPanel({
 }) {
   const [boardMode, setBoardMode] = useState('auto'); // 'auto' | 'list'
   const [selectedRouteId, setSelectedRouteId] = useState('');
+  const [direction, setDirection] = useState(() =>
+    String(initialDirection).toUpperCase() === 'INBOUND' ? 'INBOUND' : 'OUTBOUND'
+  );
   const [vehicleInput, setVehicleInput] = useState(initialBusId);
   const [selectedTripId, setSelectedTripId] = useState('');
 
@@ -82,6 +86,8 @@ export default function CommuterCheckInPanel({
     selectedRouteId && routes.some((r) => r.id === selectedRouteId)
       ? selectedRouteId
       : matchedRouteFromQuery || routes[0]?.id || '';
+
+  const selectedRouteObj = routes.find((r) => r.id === effectiveRouteId);
 
   const effectiveTripId =
     selectedTripId && trips.some((t) => t.id === selectedTripId)
@@ -225,6 +231,7 @@ export default function CommuterCheckInPanel({
             lng: longitude,
             vehicleIdentifier: vehicleInput.trim() || undefined,
             speed: speedKmh,
+            direction,
           });
 
           const { trip, matchedBy, distanceMeters } = res.data;
@@ -353,6 +360,40 @@ export default function CommuterCheckInPanel({
               </select>
             </div>
 
+            {selectedRouteObj && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                  {t.directionLabel}
+                </label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    disabled={isCheckedIn || isBoarding}
+                    onClick={() => setDirection('OUTBOUND')}
+                    className={`min-h-[42px] px-2.5 py-2 rounded-xl border text-xs font-bold truncate transition disabled:opacity-60 ${
+                      direction === 'OUTBOUND'
+                        ? 'bg-slate-900 border-slate-900 text-white'
+                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    → {selectedRouteObj.destination}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isCheckedIn || isBoarding}
+                    onClick={() => setDirection('INBOUND')}
+                    className={`min-h-[42px] px-2.5 py-2 rounded-xl border text-xs font-bold truncate transition disabled:opacity-60 ${
+                      direction === 'INBOUND'
+                        ? 'bg-slate-900 border-slate-900 text-white'
+                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    → {selectedRouteObj.origin}
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1.5">
                 {t.plateLabel}
@@ -381,11 +422,18 @@ export default function CommuterCheckInPanel({
               {trips.length === 0 ? (
                 <option value="">{t.noActiveBusesOption}</option>
               ) : (
-                trips.map((trip) => (
-                  <option key={trip.id} value={trip.id}>
-                    {trip.routes?.route_code} • {trip.vehicle_identifier}
-                  </option>
-                ))
+                trips.map((trip) => {
+                  const target =
+                    trip.direction === 'INBOUND'
+                      ? trip.routes?.origin
+                      : trip.routes?.destination;
+                  return (
+                    <option key={trip.id} value={trip.id}>
+                      {trip.routes?.route_code} ({target ? `→ ${target}` : ''}) •{' '}
+                      {trip.vehicle_identifier}
+                    </option>
+                  );
+                })
               )}
             </select>
           </div>

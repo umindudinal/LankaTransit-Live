@@ -1,6 +1,14 @@
 const geolib = require('geolib');
 const supabase = require('../config/supabase');
 const { getStationsForRoute } = require('./etaCalculator');
+const {
+  normalizeDirection,
+  getTripDirection,
+  stripDirectionTag,
+  encodeDirectionTag,
+  enrichTripWithDirection,
+  orderStationsForDirection,
+} = require('./directionHelper');
 
 const PROXIMITY_RADIUS_METERS = 250;
 const STALE_TRIP_MS = 10 * 60 * 1000; // 10 minutes without pings
@@ -8,15 +16,31 @@ const TERMINAL_STATION_RADIUS_METERS = 200;
 const TERMINAL_DWELL_MS = 2 * 60 * 1000; // 2 minutes stopped at final stop
 
 function normalizeVehicleId(value) {
-  if (!value || typeof value !== 'string') return '';
-  return value.trim().toUpperCase().replace(/\s+/g, ' ');
+  const cleaned = stripDirectionTag(value);
+  if (!cleaned) return '';
+  return cleaned.toUpperCase().replace(/\s+/g, ' ');
+}
+
+function isMissingDirectionColumnError(err) {
+  if (!err) return false;
+  const msg = String(err.message || '').toLowerCase();
+  return err.code === 'PGRST204' || (msg.includes('direction') && msg.includes('column'));
 }
 
 /**
- * Matches a commuter onto an existing nearby/matching active trip on the route,
- * or creates a new active_trips row if none exists nearby.
+ * Matches a commuter onto an existing nearby/matching active trip on the route
+ * moving in the same direction, or creates a new active_trips row.
  */
-async function findOrCreateTrip({ routeId, lat, lng, vehicleIdentifier, speed = 0 }) {
+async function findOrCreateTrip({
+  routeId,
+  lat,
+  lng,
+  vehicleIdentifier,
+  speed = 0,
+  direction = 'OUTBOUND',
+}) {
+  const targetDirection = normalizeDirection(direction);
+
   const { data: activeTrips, error: fetchError } = await supabase
     .from('active_trips')
     .select('*, routes(route_code, name, transit_type, origin, destination)')
@@ -28,28 +52,31 @@ async function findOrCreateTrip({ routeId, lat, lng, vehicleIdentifier, speed = 
   }
 
   const normalizedInput = normalizeVehicleId(vehicleIdentifier);
-  const tripsList = activeTrips || [];
+  const allTrips = activeTrips || [];
+  const sameDirectionTrips = allTrips.filter(
+    (t) => getTripDirection(t) === targetDirection
+  );
 
-  // 1. Exact vehicle identifier match (e.g. from QR sticker or plate input)
+  // 1. Exact vehicle identifier match in the same direction
   if (normalizedInput) {
-    const exactMatch = tripsList.find(
+    const exactMatch = sameDirectionTrips.find(
       (t) => normalizeVehicleId(t.vehicle_identifier) === normalizedInput
     );
     if (exactMatch) {
       return {
-        trip: exactMatch,
+        trip: enrichTripWithDirection(exactMatch),
         matchedBy: 'vehicle_identifier',
         created: false,
       };
     }
   }
 
-  // 2. Spatial proximity match (prevent duplicate buses for riders in the same vehicle)
+  // 2. Spatial proximity match in the same direction
   const now = Date.now();
   let closestTrip = null;
   let minDistance = Infinity;
 
-  for (const trip of tripsList) {
+  for (const trip of sameDirectionTrips) {
     if (trip.current_lat == null || trip.current_lng == null) continue;
 
     const lastUpdatedMs = trip.last_updated ? new Date(trip.last_updated).getTime() : now;
@@ -68,14 +95,14 @@ async function findOrCreateTrip({ routeId, lat, lng, vehicleIdentifier, speed = 
 
   if (closestTrip) {
     return {
-      trip: closestTrip,
+      trip: enrichTripWithDirection(closestTrip),
       matchedBy: 'proximity',
       distanceMeters: minDistance,
       created: false,
     };
   }
 
-  // 3. No match found -> dynamically start a new live bus trip on this route
+  // 3. No match found -> dynamically start a new live bus trip on this route & direction
   const { data: routeInfo } = await supabase
     .from('routes')
     .select('route_code')
@@ -84,42 +111,55 @@ async function findOrCreateTrip({ routeId, lat, lng, vehicleIdentifier, speed = 
 
   const routeCode = routeInfo?.route_code || 'BUS';
   const generatedIdentifier =
-    normalizedInput || `Bus #${tripsList.length + 1} (${routeCode})`;
+    normalizedInput || `Bus #${allTrips.length + 1} (${routeCode})`;
 
-  const { data: createdTrip, error: insertError } = await supabase
+  const basePayload = {
+    route_id: routeId,
+    vehicle_identifier: generatedIdentifier,
+    status: 'ACTIVE',
+    current_lat: lat,
+    current_lng: lng,
+    current_speed_kmh: Math.round((speed || 0) * 10) / 10,
+    active_commuters_count: 1,
+    crowd_status: 'MODERATE',
+    last_updated: new Date().toISOString(),
+  };
+
+  let { data: createdTrip, error: insertError } = await supabase
     .from('active_trips')
-    .insert({
-      route_id: routeId,
-      vehicle_identifier: generatedIdentifier,
-      status: 'ACTIVE',
-      current_lat: lat,
-      current_lng: lng,
-      current_speed_kmh: Math.round((speed || 0) * 10) / 10,
-      active_commuters_count: 1,
-      crowd_status: 'MODERATE',
-      last_updated: new Date().toISOString(),
-    })
+    .insert({ ...basePayload, direction: targetDirection })
     .select('*, routes(route_code, name, transit_type, origin, destination)')
     .single();
+
+  if (insertError && isMissingDirectionColumnError(insertError)) {
+    ({ data: createdTrip, error: insertError } = await supabase
+      .from('active_trips')
+      .insert({
+        ...basePayload,
+        vehicle_identifier: encodeDirectionTag(generatedIdentifier, targetDirection),
+      })
+      .select('*, routes(route_code, name, transit_type, origin, destination)')
+      .single());
+  }
 
   if (insertError) {
     throw new Error(insertError.message);
   }
 
   return {
-    trip: createdTrip,
+    trip: enrichTripWithDirection({ ...createdTrip, direction: targetDirection }),
     matchedBy: 'created',
     created: true,
   };
 }
 
 /**
- * Expires stale trips (no recent pings) or trips parked at the final terminal.
+ * Expires stale trips (no recent pings) or trips parked at their direction's final terminal.
  */
 async function cleanupStaleTrips(io) {
   const { data: activeTrips, error } = await supabase
     .from('active_trips')
-    .select('id, route_id, current_lat, current_lng, current_speed_kmh, last_updated')
+    .select('*')
     .eq('status', 'ACTIVE');
 
   if (error || !activeTrips || activeTrips.length === 0) return [];
@@ -142,10 +182,11 @@ async function cleanupStaleTrips(io) {
       trip.current_lng != null &&
       (trip.current_speed_kmh || 0) < 5
     ) {
-      const stations = await getStationsForRoute(trip.route_id);
+      const rawStations = await getStationsForRoute(trip.route_id);
+      const ordered = orderStationsForDirection(rawStations, getTripDirection(trip));
 
-      if (stations.length >= 2) {
-        const terminal = stations[stations.length - 1];
+      if (ordered.length >= 2) {
+        const terminal = ordered[ordered.length - 1];
         const distToTerminal = geolib.getDistance(
           { latitude: trip.current_lat, longitude: trip.current_lng },
           { latitude: terminal.lat, longitude: terminal.lng }

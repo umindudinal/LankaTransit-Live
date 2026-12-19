@@ -4,25 +4,30 @@ const {
   calculateAggregatedTelemetry,
 } = require('./telemetryAggregator');
 const { calculateNextStationETA } = require('./etaCalculator');
+const { getTripDirection } = require('./directionHelper');
 
 const VALID_CROWD_LEVELS = new Set(['LOW', 'MODERATE', 'HIGH', 'PACKED']);
-const tripRouteCache = new Map();
+const tripMetaCache = new Map();
 
-async function getRouteIdForTrip(tripId) {
-  let routeId = tripRouteCache.get(tripId);
-  if (routeId) return routeId;
+async function getTripMeta(tripId) {
+  const cached = tripMetaCache.get(tripId);
+  if (cached) return cached;
 
   const { data: tripData } = await supabase
     .from('active_trips')
-    .select('route_id')
+    .select('*')
     .eq('id', tripId)
     .single();
 
   if (tripData?.route_id) {
-    routeId = tripData.route_id;
-    tripRouteCache.set(tripId, routeId);
+    const meta = {
+      routeId: tripData.route_id,
+      direction: getTripDirection(tripData),
+    };
+    tripMetaCache.set(tripId, meta);
+    return meta;
   }
-  return routeId || null;
+  return null;
 }
 
 async function processTelemetryPing({ tripId, sessionId, lat, lng, speed = 0 }) {
@@ -31,14 +36,15 @@ async function processTelemetryPing({ tripId, sessionId, lat, lng, speed = 0 }) 
   const aggregated = calculateAggregatedTelemetry(tripId);
   if (!aggregated) return null;
 
-  const routeId = await getRouteIdForTrip(tripId);
+  const meta = await getTripMeta(tripId);
   let etaInfo = null;
-  if (routeId) {
+  if (meta?.routeId) {
     etaInfo = await calculateNextStationETA(
-      routeId,
+      meta.routeId,
       aggregated.lat,
       aggregated.lng,
-      aggregated.speed
+      aggregated.speed,
+      meta.direction
     );
   }
 

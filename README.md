@@ -66,7 +66,8 @@ flowchart LR
 - **Live Map Radar:** OpenStreetMap tiles with OSRM road-aligned route polylines (waypoint-sampled), custom SVG bus markers with live crowd indicator dots, route dropdown selector, instant bus-stop autocomplete search (`StopSearchBar`), nearest-stop GPS detection, and browser arrival alerts (`<= 3 min`).
 - **Onboard Live Sharing & Wake Lock:** Browser `Geolocation.watchPosition` telemetry streaming paired with the **Screen Wake Lock API** so the screen stays awake while sharing.
 - **4-Tier Crowd Voting:** Commuters report cabin occupancy as `LOW`, `MODERATE`, `HIGH`, or `PACKED`; the server computes the dominant vote over the last **15 minutes** and broadcasts `crowd_update`.
-- **QR Sticker Deep-Linking:** Opening the PWA with `?route=138&bus=WP-NB-4521` opens the **Onboard** tab pre-filled for one-tap bus check-in.
+- **Two-Way Direction Support (`OUTBOUND` / `INBOUND`):** Riders choose their destination direction when boarding, preventing opposite-direction buses from colliding during 250m proximity matching, while reversing stop sequences and ETA calculations dynamically.
+- **QR Sticker Deep-Linking:** Opening the PWA with `?route=138&bus=WP-NB-4521&dir=INBOUND` opens the **Onboard** tab pre-filled for one-tap bus check-in.
 
 ---
 
@@ -138,6 +139,7 @@ Commuter Crowd Tracker/
 │   ├── api/
 │   │   └── index.js                    # Vercel Serverless Express entrypoint
 │   ├── sql/
+│   │   ├── add_trip_direction.sql      # Optional direction column migration for active_trips
 │   │   └── seed_colombo_routes.sql     # Idempotent PostGIS seed for routes 100, 154, 174, 190, 255
 │   └── src/
 │       ├── server.js                   # Express REST API, /health, & local Socket.IO server
@@ -148,7 +150,8 @@ Commuter Crowd Tracker/
 │       │   ├── importOsmBusStops.js    # OSM Overpass + OSRM intermediate bus-halt importer
 │       │   └── syncUserRoutesAndStops.js # Full 9-route (262-stop) unified sync script
 │       ├── services/
-│       │   ├── etaCalculator.js        # Next-stop & approaching-bus ETA calculation
+│       │   ├── directionHelper.js      # Two-way direction normalization & station reversal
+│       │   ├── etaCalculator.js        # Direction-aware next-stop & approaching-bus ETA calculation
 │       │   ├── telemetryAggregator.js  # 45s TTL + 300m outlier filtering
 │       │   ├── transitService.js       # Shared REST & Socket telemetry/vote logic
 │       │   └── tripManager.js          # Proximity auto-match, dynamic creation & stale cleanup

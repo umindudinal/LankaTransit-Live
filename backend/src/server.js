@@ -20,6 +20,10 @@ const {
   processTelemetryPing,
   processCrowdVote,
 } = require('./services/transitService');
+const {
+  DIRECTIONS,
+  enrichTripWithDirection,
+} = require('./services/directionHelper');
 
 const app = express();
 app.use(cors({ origin: '*', methods: ['GET', 'POST', 'OPTIONS'] }));
@@ -38,7 +42,7 @@ app.get('/health', (req, res) => {
 // Auto-match commuter onto a nearby active trip or create a new trip on the route
 app.post('/api/trips/board', async (req, res) => {
   try {
-    const { routeId, lat, lng, vehicleIdentifier, speed } = req.body || {};
+    const { routeId, lat, lng, vehicleIdentifier, speed, direction } = req.body || {};
 
     if (!routeId || !Number.isFinite(lat) || !Number.isFinite(lng)) {
       return res.status(400).json({
@@ -52,6 +56,7 @@ app.post('/api/trips/board', async (req, res) => {
       lng,
       vehicleIdentifier,
       speed,
+      direction,
     });
 
     if (result.created && result.trip) {
@@ -121,10 +126,11 @@ app.post('/api/trips/:tripId/checkout', (req, res) => {
   res.json({ ok: true });
 });
 
-// Active trips list with next-station ETA
+// Active trips list with direction & next-station ETA
 app.get('/api/trips', async (req, res) => {
   try {
     await ensureRecentCleanup(io).catch(() => {});
+    const directionFilter = String(req.query.direction || 'ALL').toUpperCase();
 
     const { data, error } = await supabase
       .from('active_trips')
@@ -134,18 +140,30 @@ app.get('/api/trips', async (req, res) => {
     if (error) return res.status(500).json({ error: error.message });
 
     const enriched = await Promise.all(
-      (data || []).map(async (trip) => {
-        if (trip.current_lat == null || trip.current_lng == null || !trip.route_id) {
-          return trip;
-        }
-        const eta = await calculateNextStationETA(
-          trip.route_id,
-          trip.current_lat,
-          trip.current_lng,
-          trip.current_speed_kmh || 0
-        );
-        return { ...trip, eta };
-      })
+      (data || [])
+        .map(enrichTripWithDirection)
+        .filter((trip) => {
+          if (
+            directionFilter === DIRECTIONS.OUTBOUND ||
+            directionFilter === DIRECTIONS.INBOUND
+          ) {
+            return trip.direction === directionFilter;
+          }
+          return true;
+        })
+        .map(async (trip) => {
+          if (trip.current_lat == null || trip.current_lng == null || !trip.route_id) {
+            return trip;
+          }
+          const eta = await calculateNextStationETA(
+            trip.route_id,
+            trip.current_lat,
+            trip.current_lng,
+            trip.current_speed_kmh || 0,
+            trip.direction
+          );
+          return { ...trip, eta };
+        })
     );
 
     res.json(enriched);
@@ -175,11 +193,15 @@ app.get('/api/stations', async (req, res) => {
   res.json(data);
 });
 
-// Approaching buses filtered for a specific bus stop
+// Approaching buses filtered for a specific bus stop & optional direction
 app.get('/api/stops/:stationName/approaching', async (req, res) => {
   try {
     await ensureRecentCleanup(io).catch(() => {});
-    const buses = await getApproachingBusesForStop(req.params.stationName);
+    const directionFilter = req.query.direction || 'ALL';
+    const buses = await getApproachingBusesForStop(
+      req.params.stationName,
+      directionFilter
+    );
     res.json(buses);
   } catch (err) {
     res.status(500).json({ error: err.message });

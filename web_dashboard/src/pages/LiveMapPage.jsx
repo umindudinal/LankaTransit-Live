@@ -103,6 +103,7 @@ export default function LiveMapPage() {
   const [trips, setTrips] = useState([]);
   const [routes, setRoutes] = useState([]);
   const [selectedRoute, setSelectedRoute] = useState('ALL');
+  const [selectedDirection, setSelectedDirection] = useState('ALL');
   const [allStations, setAllStations] = useState([]);
   const [selectedStop, setSelectedStop] = useState('ALL');
   const [stationsByRoute, setStationsByRoute] = useState({});
@@ -112,6 +113,7 @@ export default function LiveMapPage() {
     return {
       route: params.get('route') || '',
       bus: params.get('bus') || '',
+      dir: params.get('dir') || '',
     };
   });
 
@@ -171,12 +173,16 @@ export default function LiveMapPage() {
   );
 
   const fetchTripsData = useCallback(
-    async (stopName = 'ALL') => {
+    async (stopName = 'ALL', directionFilter = selectedDirection) => {
       try {
+        const dirParam =
+          directionFilter && directionFilter !== 'ALL'
+            ? `?direction=${encodeURIComponent(directionFilter)}`
+            : '';
         const url =
           stopName === 'ALL'
-            ? `${API_BASE_URL}/api/trips`
-            : `${API_BASE_URL}/api/stops/${encodeURIComponent(stopName)}/approaching`;
+            ? `${API_BASE_URL}/api/trips${dirParam}`
+            : `${API_BASE_URL}/api/stops/${encodeURIComponent(stopName)}/approaching${dirParam}`;
 
         const res = await axios.get(url);
         setApiConnected(true);
@@ -186,7 +192,7 @@ export default function LiveMapPage() {
         console.error('Failed to fetch trips:', err);
       }
     },
-    [syncTripsFromData]
+    [selectedDirection, syncTripsFromData]
   );
 
   useEffect(() => {
@@ -392,12 +398,23 @@ export default function LiveMapPage() {
     }
   };
 
+  const selectedRouteObj = useMemo(
+    () => routes.find((r) => r.route_code === selectedRoute) || null,
+    [routes, selectedRoute]
+  );
+
   const filteredTrips = useMemo(
     () =>
-      selectedRoute === 'ALL'
-        ? trips
-        : trips.filter((tItem) => tItem.routes?.route_code === selectedRoute),
-    [selectedRoute, trips]
+      trips.filter((tItem) => {
+        if (selectedRoute !== 'ALL' && tItem.routes?.route_code !== selectedRoute) {
+          return false;
+        }
+        if (selectedDirection !== 'ALL' && (tItem.direction || 'OUTBOUND') !== selectedDirection) {
+          return false;
+        }
+        return true;
+      }),
+    [selectedDirection, selectedRoute, trips]
   );
 
   const handleSelectStop = useCallback(
@@ -467,9 +484,10 @@ export default function LiveMapPage() {
           value={selectedRoute}
           onChange={(e) => {
             setSelectedRoute(e.target.value);
+            setSelectedDirection('ALL');
             setSelectedStop('ALL');
             alertedTripsRef.current.clear();
-            fetchTripsData('ALL');
+            fetchTripsData('ALL', 'ALL');
           }}
           className="flex-1 min-w-0 min-h-10.5 bg-slate-50 text-slate-900 text-base lg:text-xs font-semibold rounded-xl px-3 py-2 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
         >
@@ -481,6 +499,53 @@ export default function LiveMapPage() {
           ))}
         </select>
       </div>
+
+      {selectedRouteObj && (
+        <div className="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedDirection('ALL');
+              fetchTripsData(selectedStop, 'ALL');
+            }}
+            className={`py-1.5 px-2 rounded-lg text-[11px] font-bold truncate transition ${
+              selectedDirection === 'ALL'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            {t.bothDirections}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedDirection('OUTBOUND');
+              fetchTripsData(selectedStop, 'OUTBOUND');
+            }}
+            className={`py-1.5 px-2 rounded-lg text-[11px] font-bold truncate transition ${
+              selectedDirection === 'OUTBOUND'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            → {selectedRouteObj.destination}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedDirection('INBOUND');
+              fetchTripsData(selectedStop, 'INBOUND');
+            }}
+            className={`py-1.5 px-2 rounded-lg text-[11px] font-bold truncate transition ${
+              selectedDirection === 'INBOUND'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            → {selectedRouteObj.origin}
+          </button>
+        </div>
+      )}
 
       <div className="flex items-center gap-1.5">
         <StopSearchBar
@@ -542,6 +607,10 @@ export default function LiveMapPage() {
       const routeCode = trip.routes?.route_code;
       const badgeColor = routeColors[routeCode] || routeColors.default;
       const crowdLabel = t.crowd[trip.crowd_status]?.label || trip.crowd_status;
+      const headingPlace =
+        trip.direction === 'INBOUND'
+          ? trip.routes?.origin
+          : trip.routes?.destination;
 
       return (
         <button
@@ -571,7 +640,9 @@ export default function LiveMapPage() {
                 <h2 className="font-bold text-sm text-slate-900 truncate">
                   {trip.vehicle_identifier}
                 </h2>
-                <p className="text-xs text-slate-500 truncate">{trip.routes?.name}</p>
+                <p className="text-xs text-slate-500 truncate">
+                  {headingPlace ? t.towards(headingPlace) : trip.routes?.name}
+                </p>
               </div>
             </div>
             <span
@@ -690,7 +761,54 @@ export default function LiveMapPage() {
               <h1 className="text-lg font-extrabold text-slate-900 leading-tight">
                 {t.brandName}
               </h1>
-              <div className="flex items-center gap-1.5">
+              {selectedRouteObj && (
+        <div className="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedDirection('ALL');
+              fetchTripsData(selectedStop, 'ALL');
+            }}
+            className={`py-1.5 px-2 rounded-lg text-[11px] font-bold truncate transition ${
+              selectedDirection === 'ALL'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            {t.bothDirections}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedDirection('OUTBOUND');
+              fetchTripsData(selectedStop, 'OUTBOUND');
+            }}
+            className={`py-1.5 px-2 rounded-lg text-[11px] font-bold truncate transition ${
+              selectedDirection === 'OUTBOUND'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            → {selectedRouteObj.destination}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedDirection('INBOUND');
+              fetchTripsData(selectedStop, 'INBOUND');
+            }}
+            className={`py-1.5 px-2 rounded-lg text-[11px] font-bold truncate transition ${
+              selectedDirection === 'INBOUND'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            → {selectedRouteObj.origin}
+          </button>
+        </div>
+      )}
+
+      <div className="flex items-center gap-1.5">
                 <span
                   className={`w-1.5 h-1.5 rounded-full ${
                     isOnline && apiConnected ? 'bg-emerald-500' : 'bg-red-500'
@@ -703,7 +821,54 @@ export default function LiveMapPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          {selectedRouteObj && (
+        <div className="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedDirection('ALL');
+              fetchTripsData(selectedStop, 'ALL');
+            }}
+            className={`py-1.5 px-2 rounded-lg text-[11px] font-bold truncate transition ${
+              selectedDirection === 'ALL'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            {t.bothDirections}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedDirection('OUTBOUND');
+              fetchTripsData(selectedStop, 'OUTBOUND');
+            }}
+            className={`py-1.5 px-2 rounded-lg text-[11px] font-bold truncate transition ${
+              selectedDirection === 'OUTBOUND'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            → {selectedRouteObj.destination}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedDirection('INBOUND');
+              fetchTripsData(selectedStop, 'INBOUND');
+            }}
+            className={`py-1.5 px-2 rounded-lg text-[11px] font-bold truncate transition ${
+              selectedDirection === 'INBOUND'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            → {selectedRouteObj.origin}
+          </button>
+        </div>
+      )}
+
+      <div className="flex items-center gap-1.5">
             {renderLanguageToggle()}
             <button
               type="button"
@@ -758,6 +923,7 @@ export default function LiveMapPage() {
             routes={routes}
             initialRouteCode={qrParams.route}
             initialBusId={qrParams.bus}
+            initialDirection={qrParams.dir}
             onTripBoarded={handleTripBoarded}
             onTelemetrySent={handleTelemetrySent}
             onCrowdUpdated={handleCrowdUpdated}
@@ -860,6 +1026,12 @@ export default function LiveMapPage() {
                           {trip.routes?.route_code} • {trip.vehicle_identifier}
                         </strong>
                         <span>
+                          →{' '}
+                          {trip.direction === 'INBOUND'
+                            ? trip.routes?.origin
+                            : trip.routes?.destination}
+                        </span>
+                        <span>
                           {t.speedLabel}: {trip.current_speed_kmh || 0} km/h
                         </span>
                         <span>
@@ -948,6 +1120,12 @@ export default function LiveMapPage() {
                           <div className="text-xs font-bold text-slate-900 truncate">
                             {trip.vehicle_identifier}
                           </div>
+                          <div className="text-[10px] font-medium text-slate-500 truncate">
+                            →{' '}
+                            {trip.direction === 'INBOUND'
+                              ? trip.routes?.origin
+                              : trip.routes?.destination}
+                          </div>
                           <div className="text-[11px] text-emerald-700 font-semibold">
                             {trip.stopEta
                               ? `${
@@ -977,6 +1155,7 @@ export default function LiveMapPage() {
               routes={routes}
               initialRouteCode={qrParams.route}
               initialBusId={qrParams.bus}
+              initialDirection={qrParams.dir}
               onTripBoarded={handleTripBoarded}
               onTelemetrySent={handleTelemetrySent}
               onCrowdUpdated={handleCrowdUpdated}

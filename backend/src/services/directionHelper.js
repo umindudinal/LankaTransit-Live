@@ -1,0 +1,64 @@
+const DIRECTIONS = {
+  OUTBOUND: 'OUTBOUND',
+  INBOUND: 'INBOUND',
+};
+
+const INBOUND_TAG_REGEX = /\s*\[INBOUND\]$/i;
+const OUTBOUND_TAG_REGEX = /\s*\[OUTBOUND\]$/i;
+
+function normalizeDirection(value) {
+  const v = String(value || '').trim().toUpperCase();
+  return v === DIRECTIONS.INBOUND ? DIRECTIONS.INBOUND : DIRECTIONS.OUTBOUND;
+}
+
+function getTripDirection(trip) {
+  if (!trip) return DIRECTIONS.OUTBOUND;
+  if (trip.direction) {
+    return normalizeDirection(trip.direction);
+  }
+  if (INBOUND_TAG_REGEX.test(trip.vehicle_identifier || '')) {
+    return DIRECTIONS.INBOUND;
+  }
+  return DIRECTIONS.OUTBOUND;
+}
+
+function stripDirectionTag(vehicleIdentifier) {
+  return String(vehicleIdentifier || '')
+    .replace(INBOUND_TAG_REGEX, '')
+    .replace(OUTBOUND_TAG_REGEX, '')
+    .trim();
+}
+
+function encodeDirectionTag(vehicleIdentifier, direction) {
+  const clean = stripDirectionTag(vehicleIdentifier);
+  return normalizeDirection(direction) === DIRECTIONS.INBOUND
+    ? `${clean} [INBOUND]`
+    : clean;
+}
+
+function enrichTripWithDirection(trip) {
+  if (!trip) return trip;
+  const direction = getTripDirection(trip);
+  return {
+    ...trip,
+    direction,
+    vehicle_identifier: stripDirectionTag(trip.vehicle_identifier),
+  };
+}
+
+function orderStationsForDirection(stations, direction) {
+  if (!Array.isArray(stations) || stations.length === 0) return [];
+  return normalizeDirection(direction) === DIRECTIONS.INBOUND
+    ? [...stations].reverse()
+    : stations;
+}
+
+module.exports = {
+  DIRECTIONS,
+  normalizeDirection,
+  getTripDirection,
+  stripDirectionTag,
+  encodeDirectionTag,
+  enrichTripWithDirection,
+  orderStationsForDirection,
+};

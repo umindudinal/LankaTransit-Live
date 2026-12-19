@@ -1,5 +1,11 @@
 const geolib = require('geolib');
 const supabase = require('../config/supabase');
+const {
+  DIRECTIONS,
+  getTripDirection,
+  enrichTripWithDirection,
+  orderStationsForDirection,
+} = require('./directionHelper');
 
 const stationsCache = new Map();
 
@@ -21,9 +27,16 @@ async function getStationsForRoute(routeId) {
   return data;
 }
 
-// 1. ඊළඟට එන halt එකට ETA ගණනය කිරීම
-async function calculateNextStationETA(routeId, currentLat, currentLng, currentSpeedKmh) {
-  const stations = await getStationsForRoute(routeId);
+// 1. ඊළඟට එන halt එකට ETA ගණනය කිරීම (direction-aware)
+async function calculateNextStationETA(
+  routeId,
+  currentLat,
+  currentLng,
+  currentSpeedKmh,
+  direction = DIRECTIONS.OUTBOUND
+) {
+  const rawStations = await getStationsForRoute(routeId);
+  const stations = orderStationsForDirection(rawStations, direction);
   if (stations.length === 0) return null;
 
   const currentPos = { latitude: currentLat, longitude: currentLng };
@@ -74,7 +87,7 @@ async function calculateNextStationETA(routeId, currentLat, currentLng, currentS
     });
   }
 
-  const effectiveSpeed = currentSpeedKmh >= 5 ? currentSpeedKmh : 28; // Normal road average speed
+  const effectiveSpeed = currentSpeedKmh >= 5 ? currentSpeedKmh : 28;
   const distanceKm = distanceMeters / 1000;
   const etaMinutes = Math.max(1, Math.round((distanceKm / effectiveSpeed) * 60));
 
@@ -85,8 +98,8 @@ async function calculateNextStationETA(routeId, currentLat, currentLng, currentS
   };
 }
 
-// 2. මගියා ඉන්න Bus Halt එකට එන බස් Filter කර ETA ගණනය කිරීම
-async function getApproachingBusesForStop(stationName) {
+// 2. මගියා ඉන්න Bus Halt එකට එන බස් Filter කර ETA ගණනය කිරීම (two-way direction-aware)
+async function getApproachingBusesForStop(stationName, directionFilter = 'ALL') {
   const { data: trips, error } = await supabase
     .from('active_trips')
     .select('*, routes(*)')
@@ -94,12 +107,22 @@ async function getApproachingBusesForStop(stationName) {
 
   if (error || !trips) return [];
 
+  const normalizedFilter = String(directionFilter || 'ALL').toUpperCase();
   const approachingBuses = [];
 
-  for (const trip of trips) {
-    if (!trip.current_lat || !trip.current_lng) continue;
+  for (const rawTrip of trips) {
+    if (rawTrip.current_lat == null || rawTrip.current_lng == null) continue;
 
-    const stations = await getStationsForRoute(trip.route_id);
+    const trip = enrichTripWithDirection(rawTrip);
+    if (
+      (normalizedFilter === DIRECTIONS.OUTBOUND || normalizedFilter === DIRECTIONS.INBOUND) &&
+      trip.direction !== normalizedFilter
+    ) {
+      continue;
+    }
+
+    const rawStations = await getStationsForRoute(trip.route_id);
+    const stations = orderStationsForDirection(rawStations, trip.direction);
     const targetIndex = stations.findIndex(
       (s) => s.name.toLowerCase() === stationName.toLowerCase()
     );
@@ -110,7 +133,6 @@ async function getApproachingBusesForStop(stationName) {
     const targetStation = stations[targetIndex];
     const destination = stations[stations.length - 1];
 
-    // බස් එක දැනට ඉන්න තැනට ළඟම halt එක හොයන්න
     let nearestIndex = 0;
     let minDistance = Infinity;
     stations.forEach((st, idx) => {
@@ -131,7 +153,6 @@ async function getApproachingBusesForStop(stationName) {
       { latitude: destination.lat, longitude: destination.lng }
     );
 
-    // මීටර් 200කට වඩා පහු වෙලා ගිහින් නම් බස් එක ගිහින් ඉවරයි
     if (distBusToDest < distTargetToDest - 200) {
       continue;
     }
@@ -157,7 +178,6 @@ async function getApproachingBusesForStop(stationName) {
     });
   }
 
-  // අඩුම වෙලාවකින් එන බස් එක උඩටම එන විදියට sort කිරීම
   return approachingBuses.sort((a, b) => a.stopEta.etaMinutes - b.stopEta.etaMinutes);
 }
 
