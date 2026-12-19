@@ -24,6 +24,7 @@ import {
   Gauge,
 } from 'lucide-react';
 import { API_BASE_URL } from '../config';
+import { supabase } from '../services/supabaseClient';
 import { usePwaInstall } from '../hooks/usePwaInstall';
 import { getDistanceMeters } from '../utils/geo';
 import { fetchRoadAlignedPolyline } from '../utils/routeGeometry';
@@ -124,6 +125,7 @@ export default function LiveMapPage() {
   const [focusTarget, setFocusTarget] = useState(null);
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
   const [apiConnected, setApiConnected] = useState(true);
+  const [realtimeActive, setRealtimeActive] = useState(false);
   const [locatingStop, setLocatingStop] = useState(false);
   const [alertsEnabled, setAlertsEnabled] = useState(false);
   const [statusNotice, setStatusNotice] = useState('');
@@ -339,7 +341,7 @@ export default function LiveMapPage() {
     );
   }, []);
 
-  // Poll live trips every 4s when browser tab is visible (Vercel Serverless compatible)
+  // Poll live trips (20s safety net when Supabase Realtime is active, 4s otherwise)
   useEffect(() => {
     const poll = () => {
       if (document.visibilityState === 'visible' && navigator.onLine) {
@@ -347,14 +349,93 @@ export default function LiveMapPage() {
       }
     };
 
-    const intervalId = setInterval(poll, 4000);
+    const intervalMs = realtimeActive ? 20000 : 4000;
+    const intervalId = setInterval(poll, intervalMs);
     document.addEventListener('visibilitychange', poll);
 
     return () => {
       clearInterval(intervalId);
       document.removeEventListener('visibilitychange', poll);
     };
-  }, [fetchTripsData, selectedStop]);
+  }, [fetchTripsData, realtimeActive, selectedStop]);
+
+  // Subscribe to Supabase Realtime updates on active_trips
+  useEffect(() => {
+    if (!supabase) return undefined;
+
+    const channel = supabase
+      .channel('live-active-trips')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'active_trips' },
+        (payload) => {
+          const eventType = payload.eventType;
+          const row = payload.new || payload.old;
+          if (!row?.id) return;
+
+          if (eventType === 'DELETE' || row.status !== 'ACTIVE') {
+            setTrips((prev) => prev.filter((t) => t.id !== row.id));
+            return;
+          }
+
+          if (selectedStop !== 'ALL') {
+            fetchTripsData(selectedStop);
+            return;
+          }
+
+          const rawId = String(row.vehicle_identifier || '');
+          const inferredInbound = /\s*\[INBOUND\]$/i.test(rawId);
+          const cleanVehicleId = rawId
+            .replace(/\s*\[INBOUND\]$/i, '')
+            .replace(/\s*\[OUTBOUND\]$/i, '')
+            .trim();
+          const direction =
+            row.direction || (inferredInbound ? 'INBOUND' : 'OUTBOUND');
+
+          setTrips((prev) => {
+            const exists = prev.some((t) => t.id === row.id);
+            const matchedRoute = routes.find((r) => r.id === row.route_id);
+
+            if (!exists) {
+              if (!matchedRoute) {
+                fetchTripsData('ALL');
+                return prev;
+              }
+              loadRouteGeometry(row.route_id, matchedRoute.route_code);
+              return [
+                {
+                  ...row,
+                  direction,
+                  vehicle_identifier: cleanVehicleId,
+                  routes: matchedRoute,
+                },
+                ...prev,
+              ];
+            }
+
+            return prev.map((t) =>
+              t.id === row.id
+                ? {
+                    ...t,
+                    ...row,
+                    direction,
+                    vehicle_identifier: cleanVehicleId,
+                    routes: t.routes || matchedRoute,
+                  }
+                : t
+            );
+          });
+        }
+      )
+      .subscribe((status) => {
+        setRealtimeActive(status === 'SUBSCRIBED');
+      });
+
+    return () => {
+      setRealtimeActive(false);
+      supabase.removeChannel(channel);
+    };
+  }, [fetchTripsData, loadRouteGeometry, routes, selectedStop]);
 
   useEffect(() => {
     if (!alertsEnabled || selectedStop === 'ALL') return;

@@ -1,6 +1,7 @@
 const geolib = require('geolib');
 const supabase = require('../config/supabase');
 const { getStationsForRoute } = require('./etaCalculator');
+const { purgePingsForTrips } = require('./telemetryAggregator');
 const {
   normalizeDirection,
   getTripDirection,
@@ -203,6 +204,8 @@ async function cleanupStaleTrips(io) {
       .from('active_trips')
       .update({ status: 'COMPLETED' })
       .in('id', expiredIds);
+
+    await purgePingsForTrips(expiredIds);
 
     if (!updateError && io) {
       io.emit('trip_ended', { tripIds: expiredIds });

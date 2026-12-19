@@ -1,8 +1,5 @@
 const supabase = require('../config/supabase');
-const {
-  addCommuterPing,
-  calculateAggregatedTelemetry,
-} = require('./telemetryAggregator');
+const { recordAndAggregateTelemetry } = require('./telemetryAggregator');
 const { calculateNextStationETA } = require('./etaCalculator');
 const { getTripDirection } = require('./directionHelper');
 
@@ -31,9 +28,13 @@ async function getTripMeta(tripId) {
 }
 
 async function processTelemetryPing({ tripId, sessionId, lat, lng, speed = 0 }) {
-  addCommuterPing(tripId, sessionId || 'web', { lat, lng, speed });
-
-  const aggregated = calculateAggregatedTelemetry(tripId);
+  const aggregated = await recordAndAggregateTelemetry({
+    tripId,
+    sessionId: sessionId || 'web',
+    lat,
+    lng,
+    speed,
+  });
   if (!aggregated) return null;
 
   const meta = await getTripMeta(tripId);

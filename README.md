@@ -94,7 +94,7 @@ flowchart LR
 - **Build Tool & Dev Server:** Vite 8 (`vite`, `@vitejs/plugin-react`)
 - **Styling & Icons:** Tailwind CSS v4 (`tailwindcss`, `@tailwindcss/vite`), Lucide React (`lucide-react`), Google Fonts (`Plus Jakarta Sans`, `Noto Sans Sinhala`)
 - **Maps & Geospatial UI:** Leaflet (`leaflet`), React Leaflet (`react-leaflet`), Haversine distance utility (`src/utils/geo.js`)
-- **Networking & Real-Time:** Socket.IO Client (`socket.io-client`), Axios (`axios`)
+- **Networking & Real-Time:** Supabase Realtime (`@supabase/supabase-js` `postgres_changes`), Axios (`axios`), Socket.IO Client (`socket.io-client`)
 - **Browser & PWA Platform APIs:**
   - Service Worker API (`public/sw.js`) & Web App Manifest (`public/manifest.webmanifest`)
   - `BeforeInstallPrompt` & Standalone Detection (`usePwaInstall.js`)
@@ -141,6 +141,7 @@ Commuter Crowd Tracker/
 │   ├── sql/
 │   │   ├── add_route_geometry_cache.sql # Optional road_geometry jsonb cache column on routes
 │   │   ├── add_trip_direction.sql      # Optional direction column migration for active_trips
+│   │   ├── add_trip_pings_table.sql    # Serverless trip_pings storage + Supabase Realtime setup
 │   │   └── seed_colombo_routes.sql     # Idempotent PostGIS seed for routes 100, 154, 174, 190, 255
 │   └── src/
 │       ├── server.js                   # Express REST API, /health, & local Socket.IO server
@@ -187,7 +188,8 @@ Commuter Crowd Tracker/
         ├── pages/
         │   └── LiveMapPage.jsx
         ├── services/
-        │   └── socket.js
+        │   ├── socket.js
+        │   └── supabaseClient.js       # Optional Supabase Realtime browser client
         └── utils/
             ├── geo.js                  # Haversine distance utility
             └── session.js              # Persistent browser commuter session ID
@@ -247,6 +249,8 @@ Edit `web_dashboard/.env` if your backend is hosted elsewhere:
 
 ```env
 VITE_API_URL=http://localhost:5000
+VITE_SUPABASE_URL=https://your-project.supabase.co
+VITE_SUPABASE_ANON_KEY=your-supabase-anon-key
 ```
 
 Run in development mode:
@@ -302,7 +306,7 @@ npm run preview
 
 - **100% Vercel Deployment (Recommended 2-Project Setup):**
   1. **Backend Project on Vercel:** Import the repo with `Root Directory: backend`, set `SUPABASE_URL` and `SUPABASE_ANON_KEY`, and deploy. `backend/vercel.json` routes all API traffic to `backend/api/index.js`.
-  2. **Frontend PWA Project on Vercel:** Import the repo again with `Root Directory: web_dashboard`, set `VITE_API_URL` to your deployed Vercel backend URL (`https://<backend-project>.vercel.app`), and deploy. The PWA polls live trips every 4 seconds while active and sends GPS/crowd updates over REST.
+  2. **Frontend PWA Project on Vercel:** Import the repo again with `Root Directory: web_dashboard`, set `VITE_API_URL` (plus optional `VITE_SUPABASE_URL` & `VITE_SUPABASE_ANON_KEY` for instant Supabase Realtime updates), and deploy. The PWA uses Supabase Realtime (`postgres_changes`) when configured and falls back to REST polling automatically.
 - **HTTPS Required:** Browser Geolocation (`watchPosition`), Service Worker registration (`sw.js`), Screen Wake Lock, and Web Notifications require HTTPS in production (`localhost` is exempt for local testing).
 - **Supabase RLS Policies:** Ensure Row Level Security policies on `active_trips`, `crowd_votes`, `routes`, and `stations` permit the required operations.
 - **Environment Security:** Never commit `.env` files containing live keys; use `.env.example` templates for configuration.

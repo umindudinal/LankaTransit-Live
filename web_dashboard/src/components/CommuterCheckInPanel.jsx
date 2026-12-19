@@ -350,7 +350,7 @@ export default function CommuterCheckInPanel({
                 value={effectiveRouteId}
                 disabled={isCheckedIn || isBoarding || routes.length === 0}
                 onChange={(e) => setSelectedRouteId(e.target.value)}
-                className="w-full min-h-[44px] bg-slate-50 text-slate-900 text-base lg:text-sm font-medium rounded-xl px-3 py-2.5 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-600 disabled:opacity-60"
+                className="w-full min-h-11 bg-slate-50 text-slate-900 text-base lg:text-sm font-medium rounded-xl px-3 py-2.5 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30 disabled:opacity-60"
               >
                 {routes.map((r) => (
                   <option key={r.id} value={r.id}>
@@ -370,7 +370,7 @@ export default function CommuterCheckInPanel({
                     type="button"
                     disabled={isCheckedIn || isBoarding}
                     onClick={() => setDirection('OUTBOUND')}
-                    className={`min-h-[42px] px-2.5 py-2 rounded-xl border text-xs font-bold truncate transition disabled:opacity-60 ${
+                    className={`min-h-10.5 px-2.5 py-2 rounded-xl border text-xs font-bold truncate transition disabled:opacity-60 ${
                       direction === 'OUTBOUND'
                         ? 'bg-slate-900 border-slate-900 text-white'
                         : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
@@ -382,7 +382,7 @@ export default function CommuterCheckInPanel({
                     type="button"
                     disabled={isCheckedIn || isBoarding}
                     onClick={() => setDirection('INBOUND')}
-                    className={`min-h-[42px] px-2.5 py-2 rounded-xl border text-xs font-bold truncate transition disabled:opacity-60 ${
+                    className={`min-h-10.5 px-2.5 py-2 rounded-xl border text-xs font-bold truncate transition disabled:opacity-60 ${
                       direction === 'INBOUND'
                         ? 'bg-slate-900 border-slate-900 text-white'
                         : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
@@ -404,7 +404,7 @@ export default function CommuterCheckInPanel({
                 disabled={isCheckedIn || isBoarding}
                 onChange={(e) => setVehicleInput(e.target.value)}
                 placeholder={t.platePlaceholder}
-                className="w-full min-h-[44px] bg-slate-50 text-slate-900 text-base lg:text-sm font-medium uppercase rounded-xl px-3 py-2.5 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-600 placeholder:normal-case placeholder:text-slate-400 disabled:opacity-60"
+                className="w-full min-h-11 bg-slate-50 text-slate-900 text-base lg:text-sm font-medium uppercase rounded-xl px-3 py-2.5 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30 disabled:opacity-60"
               />
             </div>
           </>
@@ -417,7 +417,7 @@ export default function CommuterCheckInPanel({
               value={effectiveTripId}
               disabled={isCheckedIn || trips.length === 0}
               onChange={(e) => setSelectedTripId(e.target.value)}
-              className="w-full min-h-[44px] bg-slate-50 text-slate-900 text-base lg:text-sm font-medium rounded-xl px-3 py-2.5 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-600 disabled:opacity-60"
+              className="w-full min-h-11 bg-slate-50 text-slate-900 text-base lg:text-sm font-medium rounded-xl px-3 py-2.5 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30 disabled:opacity-60"
             >
               {trips.length === 0 ? (
                 <option value="">{t.noActiveBusesOption}</option>
@@ -446,7 +446,7 @@ export default function CommuterCheckInPanel({
             isBoarding ||
             (boardMode === 'auto' ? routes.length === 0 : trips.length === 0)
           }
-          className={`w-full min-h-[48px] py-3.5 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition shadow-sm active:scale-[0.99] disabled:opacity-50 ${
+          className={`w-full min-h-12 py-3.5 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition shadow-sm active:scale-[0.99] disabled:opacity-50 ${
             isCheckedIn
               ? 'bg-red-600 hover:bg-red-700 text-white'
               : 'bg-slate-900 hover:bg-slate-800 text-white'

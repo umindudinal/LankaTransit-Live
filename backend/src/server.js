@@ -11,7 +11,7 @@ const {
   getApproachingBusesForStop,
 } = require('./services/etaCalculator');
 const { getRouteGeometry } = require('./services/routeGeometryService');
-const { removeCommuter } = require('./services/telemetryAggregator');
+const { removeCommuterFromTrip } = require('./services/telemetryAggregator');
 const {
   findOrCreateTrip,
   ensureRecentCleanup,
@@ -118,11 +118,11 @@ app.post('/api/trips/:tripId/vote', async (req, res) => {
   }
 });
 
-app.post('/api/trips/:tripId/checkout', (req, res) => {
+app.post('/api/trips/:tripId/checkout', async (req, res) => {
   const { tripId } = req.params;
   const { sessionId } = req.body || {};
   if (sessionId) {
-    removeCommuter(tripId, sessionId);
+    await removeCommuterFromTrip(tripId, sessionId);
   }
   res.json({ ok: true });
 });
