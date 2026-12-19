@@ -65,7 +65,7 @@ flowchart LR
 - **Bilingual UI (`EN` / `සිං`):** Instant language toggle across map controls, ETA cards, crowd levels, and onboarding flows.
 - **Live Map Radar:** OpenStreetMap tiles with OSRM road-aligned route polylines (waypoint-sampled), custom SVG bus markers with live crowd indicator dots, route dropdown selector, instant bus-stop autocomplete search (`StopSearchBar`), nearest-stop GPS detection, and browser arrival alerts (`<= 3 min`).
 - **Onboard Live Sharing & Wake Lock:** Browser `Geolocation.watchPosition` telemetry streaming paired with the **Screen Wake Lock API** so the screen stays awake while sharing.
-- **4-Tier Crowd Voting with GPS Proximity Validation:** Commuters report cabin occupancy as `LOW`, `MODERATE`, `HIGH`, or `PACKED`; the backend verifies voter `(lat, lng)` is within **500m** of the active bus, deduplicates votes per `user_session_id` inside the **15-minute** window, and broadcasts the dominant occupancy status.
+- **4-Tier Crowd Voting with GPS Proximity & Rate-Limiting:** Commuters report cabin occupancy as `LOW`, `MODERATE`, `HIGH`, or `PACKED`; the backend verifies voter `(lat, lng)` is within **500m** of the active bus, rate-limits each `sessionId` to **1 vote per bus every 15 minutes** (`429 VOTE_RATE_LIMITED`), and broadcasts the dominant occupancy status.
 - **Two-Way Direction Support (`OUTBOUND` / `INBOUND`):** Riders choose their destination direction when boarding, preventing opposite-direction buses from colliding during 250m proximity matching, while reversing stop sequences and ETA calculations dynamically.
 - **QR Sticker Deep-Linking:** Opening the PWA with `?route=138&bus=WP-NB-4521&dir=INBOUND` opens the **Onboard** tab pre-filled for one-tap bus check-in.
 
@@ -279,7 +279,7 @@ npm run preview
 | `GET` | `/api/trips` | List all `ACTIVE` trips with route metadata and live next-stop ETAs |
 | `POST` | `/api/trips/board` | Match rider to an active trip (by plate or within `250m`) or start a new trip |
 | `POST` | `/api/trips/:tripId/ping` | Submit live GPS coordinates & speed for a trip (updates `active_trips` & ETA) |
-| `POST` | `/api/trips/:tripId/vote` | Submit cabin crowd vote (`LOW`, `MODERATE`, `HIGH`, `PACKED`) with 500m GPS proximity check |
+| `POST` | `/api/trips/:tripId/vote` | Submit cabin crowd vote (`LOW`, `MODERATE`, `HIGH`, `PACKED`) with 500m GPS proximity check and 15-min rate limit |
 | `POST` | `/api/trips/:tripId/checkout` | Remove commuter session from active trip telemetry |
 | `GET` | `/api/routes` | List all transit routes ordered by `route_code` |
 | `GET` | `/api/routes/:routeId/stations` | Fetch ordered stations (`lat`, `lng`) for a route |

@@ -116,11 +116,18 @@ app.post('/api/trips/:tripId/vote', async (req, res) => {
     res.json(result);
   } catch (err) {
     const status = err.statusCode || 500;
+    if (err.retryAfterSeconds) {
+      res.set('Retry-After', String(err.retryAfterSeconds));
+    }
     res.status(status).json({
       error: err.message,
       code: err.code,
       distanceMeters: err.distanceMeters,
       maxDistanceMeters: err.maxDistanceMeters,
+      retryAfterSeconds: err.retryAfterSeconds,
+      retryAfterMinutes: err.retryAfterMinutes,
+      nextVoteAt: err.nextVoteAt,
+      previousCrowdLevel: err.previousCrowdLevel,
     });
   }
 });

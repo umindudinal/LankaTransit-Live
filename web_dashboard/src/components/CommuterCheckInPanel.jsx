@@ -43,6 +43,54 @@ const CROWD_LEVELS = [
 ];
 
 const PING_THROTTLE_MS = 3000;
+const VOTE_COOLDOWNS_STORAGE_KEY = 'lankatransit_vote_cooldowns';
+
+function readVoteCooldowns() {
+  try {
+    const raw = localStorage.getItem(VOTE_COOLDOWNS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    const now = Date.now();
+    return Object.fromEntries(
+      Object.entries(parsed).filter(([, entry]) => entry?.nextVoteAt && entry.nextVoteAt > now)
+    );
+  } catch {
+    return {};
+  }
+}
+
+function writeVoteCooldowns(cooldowns) {
+  try {
+    localStorage.setItem(VOTE_COOLDOWNS_STORAGE_KEY, JSON.stringify(cooldowns));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function getNowMs() {
+  return Date.now();
+}
+
+function applyTripCooldown(prev, tripId, nextVoteAtIso, crowdLevel) {
+  const now = Date.now();
+  const nextVoteMs = nextVoteAtIso
+    ? new Date(nextVoteAtIso).getTime()
+    : now + 15 * 60 * 1000;
+  if (!Number.isFinite(nextVoteMs)) return prev;
+
+  const cleaned = Object.fromEntries(
+    Object.entries(prev).filter(([, entry]) => entry?.nextVoteAt > now)
+  );
+  const updated = {
+    ...cleaned,
+    [tripId]: {
+      nextVoteAt: nextVoteMs,
+      crowdLevel: crowdLevel || prev[tripId]?.crowdLevel || null,
+    },
+  };
+  writeVoteCooldowns(updated);
+  return updated;
+}
 
 export default function CommuterCheckInPanel({
   trips,
@@ -69,6 +117,8 @@ export default function CommuterCheckInPanel({
   const [currentSpeed, setCurrentSpeed] = useState(null);
   const [matchNotice, setMatchNotice] = useState('');
   const [selectedCrowd, setSelectedCrowd] = useState(null);
+  const [voteCooldowns, setVoteCooldowns] = useState(() => readVoteCooldowns());
+  const [nowTs, setNowTs] = useState(() => Date.now());
   const [isVoting, setIsVoting] = useState(false);
   const [voteFeedback, setVoteFeedback] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -97,6 +147,33 @@ export default function CommuterCheckInPanel({
       : trips[0]?.id || '';
 
   const activeTrip = trips.find((t) => t.id === effectiveTripId);
+  const activeCooldown = effectiveTripId ? voteCooldowns[effectiveTripId] : null;
+  const cooldownRemainingMs =
+    activeCooldown && activeCooldown.nextVoteAt > nowTs
+      ? activeCooldown.nextVoteAt - nowTs
+      : 0;
+  const isVoteRateLimited = cooldownRemainingMs > 0;
+  const cooldownRemainingMinutes = isVoteRateLimited
+    ? Math.max(1, Math.ceil(cooldownRemainingMs / 60000))
+    : 0;
+
+  useEffect(() => {
+    if (!isVoteRateLimited || !activeCooldown?.nextVoteAt) return undefined;
+    const msLeft = Math.max(0, activeCooldown.nextVoteAt - Date.now());
+    const interval = setInterval(() => setNowTs(Date.now()), 15000);
+    const expiryTimer = setTimeout(() => setNowTs(Date.now()), msLeft + 50);
+    return () => {
+      clearInterval(interval);
+      clearTimeout(expiryTimer);
+    };
+  }, [isVoteRateLimited, activeCooldown?.nextVoteAt]);
+
+  const recordTripCooldown = (tripId, nextVoteAtIso, crowdLevel) => {
+    setNowTs(getNowMs());
+    setVoteCooldowns((prev) =>
+      applyTripCooldown(prev, tripId, nextVoteAtIso, crowdLevel)
+    );
+  };
 
   const acquireWakeLock = async () => {
     if (!('wakeLock' in navigator)) return;
@@ -326,7 +403,7 @@ export default function CommuterCheckInPanel({
     });
 
   const handleVoteCrowd = async (crowdLevel) => {
-    if (!effectiveTripId || isVoting) return;
+    if (!effectiveTripId || isVoting || isVoteRateLimited) return;
     setErrorMsg('');
     setVoteFeedback('');
     setIsVoting(true);
@@ -343,13 +420,24 @@ export default function CommuterCheckInPanel({
           lng,
         }
       );
-      setSelectedCrowd(crowdLevel);
+      setSelectedCrowd({ tripId: effectiveTripId, level: crowdLevel });
+      recordTripCooldown(effectiveTripId, res.data?.nextVoteAt, crowdLevel);
       onCrowdUpdated?.(effectiveTripId, res.data.crowdStatus || crowdLevel);
       setVoteFeedback(t.crowdSaved(label, activeTrip?.vehicle_identifier || 'bus'));
       setTimeout(() => setVoteFeedback(''), 3500);
     } catch (err) {
       const data = err.response?.data;
-      if (data?.code === 'TOO_FAR_FROM_BUS') {
+      if (data?.code === 'VOTE_RATE_LIMITED') {
+        recordTripCooldown(
+          effectiveTripId,
+          data.nextVoteAt,
+          data.previousCrowdLevel
+        );
+        if (data.previousCrowdLevel) {
+          setSelectedCrowd({ tripId: effectiveTripId, level: data.previousCrowdLevel });
+        }
+        setErrorMsg(t.voteRateLimited(data.retryAfterMinutes || 15));
+      } else if (data?.code === 'TOO_FAR_FROM_BUS') {
         setErrorMsg(t.tooFarToVote(data.distanceMeters, data.maxDistanceMeters || 500));
       } else if (data?.code === 'LOCATION_REQUIRED') {
         setErrorMsg(t.gpsRequiredForVote);
@@ -582,13 +670,16 @@ export default function CommuterCheckInPanel({
 
         <div className="grid grid-cols-2 gap-2.5">
           {CROWD_LEVELS.map((opt) => {
-            const isSelected = selectedCrowd === opt.level;
+            const currentCrowdSelection =
+              activeCooldown?.crowdLevel ||
+              (selectedCrowd?.tripId === effectiveTripId ? selectedCrowd.level : null);
+            const isSelected = currentCrowdSelection === opt.level;
             const copy = t.crowd[opt.level];
             return (
               <button
                 key={opt.level}
                 type="button"
-                disabled={!effectiveTripId || isVoting}
+                disabled={!effectiveTripId || isVoting || isVoteRateLimited}
                 onClick={() => handleVoteCrowd(opt.level)}
                 className={`p-3 rounded-xl border text-left transition disabled:opacity-45 ${
                   isSelected ? opt.active : opt.idle
@@ -613,6 +704,12 @@ export default function CommuterCheckInPanel({
 
         {isVoting && (
           <p className="text-[11px] font-medium text-blue-700">{t.verifyingLocation}</p>
+        )}
+
+        {isVoteRateLimited && !isVoting && (
+          <p className="text-[11px] font-medium text-slate-500">
+            {t.voteCooldownActive(cooldownRemainingMinutes)}
+          </p>
         )}
 
         {voteFeedback && (

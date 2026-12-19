@@ -59,6 +59,10 @@ export const translations = {
     gpsRequiredForVote: 'Allow location access to verify you are near the bus before voting.',
     tooFarToVote: (dist, max) =>
       `You are ${dist}m away from this bus. You must be within ${max}m to report crowd levels.`,
+    voteRateLimited: (mins) =>
+      `You already voted on this bus. Please wait ${mins} min before voting again.`,
+    voteCooldownActive: (mins) =>
+      `Vote recorded for this bus. Next vote available in ${mins} min.`,
     crowd: {
       LOW: { label: 'Seats Free', sub: 'Plenty of seats' },
       MODERATE: { label: 'Standing', sub: 'Some standing room' },
@@ -126,6 +130,10 @@ export const translations = {
     gpsRequiredForVote: 'තදබදය වාර්තා කිරීමට ඔබ බස් රථය අසල සිටින බව තහවුරු කිරීමට GPS අවසර දෙන්න.',
     tooFarToVote: (dist, max) =>
       `ඔබ බස් රථයෙන් මීටර් ${dist}ක් දුරින් සිටී. Vote කිරීමට මීටර් ${max}ක් ඇතුළත සිටිය යුතුය.`,
+    voteRateLimited: (mins) =>
+      `ඔබ දැනටමත් මෙම බස් රථයට vote කර ඇත. නැවත vote කිරීමට විනාඩි ${mins}ක් රැඳී සිටින්න.`,
+    voteCooldownActive: (mins) =>
+      `ඔබගේ vote එක ලියාපදිංචි විය. මෙම බස් රථයට නැවත vote කළ හැක්කේ විනාඩි ${mins}කින්.`,
     crowd: {
       LOW: { label: 'අඩුයි', sub: 'ආසන තිබේ' },
       MODERATE: { label: 'සාමාන්‍ය', sub: 'සිටගෙන යා හැක' },

@@ -6,6 +6,8 @@ const { getTripDirection } = require('./directionHelper');
 
 const VALID_CROWD_LEVELS = new Set(['LOW', 'MODERATE', 'HIGH', 'PACKED']);
 const MAX_VOTE_PROXIMITY_METERS = 500;
+const VOTE_RATE_LIMIT_MINUTES = 15;
+const VOTE_RATE_LIMIT_MS = VOTE_RATE_LIMIT_MINUTES * 60 * 1000;
 const tripMetaCache = new Map();
 
 function createValidationError(message, statusCode, code, extra = {}) {
@@ -91,6 +93,15 @@ async function processCrowdVote({ tripId, sessionId, crowdLevel, lat, lng }) {
     );
   }
 
+  const normalizedSession = typeof sessionId === 'string' ? sessionId.trim() : '';
+  if (!normalizedSession) {
+    throw createValidationError(
+      'Session ID is required to submit a crowd vote.',
+      400,
+      'SESSION_REQUIRED'
+    );
+  }
+
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
     throw createValidationError(
       'Live GPS location is required to verify you are near the bus.',
@@ -133,41 +144,59 @@ async function processCrowdVote({ tripId, sessionId, crowdLevel, lat, lng }) {
     }
   }
 
-  const safeSession = sessionId || 'web';
-  const nowIso = new Date().toISOString();
-  const fifteenMinsAgo = new Date(Date.now() - 15 * 60000).toISOString();
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const windowStartIso = new Date(nowMs - VOTE_RATE_LIMIT_MS).toISOString();
 
-  // One active vote per session per trip in the 15-min window (prevents spam, allows updates)
-  const { data: existingSessionVote } = await supabase
+  // Rate-limit: allow only 1 vote per sessionId per trip within VOTE_RATE_LIMIT_MINUTES
+  const { data: existingSessionVote, error: existingVoteErr } = await supabase
     .from('crowd_votes')
-    .select('id')
+    .select('id, crowd_level, voted_at')
     .eq('trip_id', tripId)
-    .eq('user_session_id', safeSession)
-    .gte('voted_at', fifteenMinsAgo)
+    .eq('user_session_id', normalizedSession)
+    .gte('voted_at', windowStartIso)
     .order('voted_at', { ascending: false })
     .limit(1)
     .maybeSingle();
 
-  if (existingSessionVote?.id) {
-    const { error: updateVoteErr } = await supabase
-      .from('crowd_votes')
-      .update({ crowd_level: normalizedLevel, voted_at: nowIso })
-      .eq('id', existingSessionVote.id);
-    if (updateVoteErr) throw new Error(updateVoteErr.message);
-  } else {
-    const { error: insertError } = await supabase.from('crowd_votes').insert({
-      trip_id: tripId,
-      user_session_id: safeSession,
-      crowd_level: normalizedLevel,
-    });
-    if (insertError) throw new Error(insertError.message);
+  if (existingVoteErr) {
+    throw new Error(existingVoteErr.message);
   }
+
+  if (existingSessionVote?.voted_at) {
+    const votedAtMs = new Date(existingSessionVote.voted_at).getTime();
+    const expiresAtMs = Number.isFinite(votedAtMs)
+      ? votedAtMs + VOTE_RATE_LIMIT_MS
+      : nowMs + VOTE_RATE_LIMIT_MS;
+    const retryAfterSeconds = Math.max(1, Math.ceil((expiresAtMs - nowMs) / 1000));
+    const retryAfterMinutes = Math.max(1, Math.ceil(retryAfterSeconds / 60));
+
+    throw createValidationError(
+      `You already voted on this bus. Please wait ${retryAfterMinutes} minute(s) before voting again.`,
+      429,
+      'VOTE_RATE_LIMITED',
+      {
+        retryAfterSeconds,
+        retryAfterMinutes,
+        nextVoteAt: new Date(expiresAtMs).toISOString(),
+        previousCrowdLevel: existingSessionVote.crowd_level,
+      }
+    );
+  }
+
+  const { error: insertError } = await supabase.from('crowd_votes').insert({
+    trip_id: tripId,
+    user_session_id: normalizedSession,
+    crowd_level: normalizedLevel,
+    voted_at: nowIso,
+  });
+  if (insertError) throw new Error(insertError.message);
 
   const { data: recentVotes } = await supabase
     .from('crowd_votes')
     .select('crowd_level')
     .eq('trip_id', tripId)
-    .gte('voted_at', fifteenMinsAgo);
+    .gte('voted_at', windowStartIso);
 
   let dominantCrowd = normalizedLevel;
   if (recentVotes && recentVotes.length > 0) {
@@ -190,12 +219,17 @@ async function processCrowdVote({ tripId, sessionId, crowdLevel, lat, lng }) {
     tripId,
     crowdStatus: dominantCrowd,
     distanceMeters,
+    votedAt: nowIso,
+    nextVoteAt: new Date(nowMs + VOTE_RATE_LIMIT_MS).toISOString(),
+    cooldownMinutes: VOTE_RATE_LIMIT_MINUTES,
   };
 }
 
 module.exports = {
   VALID_CROWD_LEVELS,
   MAX_VOTE_PROXIMITY_METERS,
+  VOTE_RATE_LIMIT_MINUTES,
+  VOTE_RATE_LIMIT_MS,
   processTelemetryPing,
   processCrowdVote,
 };
