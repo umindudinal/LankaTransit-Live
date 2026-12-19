@@ -51,9 +51,9 @@ flowchart LR
 2. **Outlier-Filtered Telemetry Aggregation (`telemetryAggregator.js`):**
    - Multiple commuters on the same bus stream GPS pings over Socket.IO (`send_ping`).
    - Pings older than **45 seconds** are discarded, an initial geographic center is computed via `geolib.getCenter`, outlier pings beyond **300 meters** from the center are filtered out, and the refined position, average speed, and active rider count are broadcast via `telemetry_update`.
-3. **ETA & Stop Filtering (`etaCalculator.js`):**
-   - Computes next-stop distance and ETA (using live speed when `>= 5 km/h`, or a `28 km/h` fallback).
-   - For waiting passengers selecting a specific halt (`/api/stops/:stationName/approaching`), buses that have already passed the halt by more than **200 meters** toward the route terminal are filtered out, and remaining buses are sorted by earliest ETA.
+3. **Road-Distance ETA & Stop Filtering (`etaCalculator.js` & `roadDistanceHelper.js`):**
+   - Projects the bus GPS and ordered bus stops onto the cached OSRM road polyline (falling back to ordered station segments) so `distanceKm` and ETA reflect actual along-road distance instead of straight-line crow-flies distance (using live speed when `>= 5 km/h`, or a `28 km/h` fallback).
+   - For waiting passengers selecting a specific halt (`/api/stops/:stationName/approaching`), buses that have already passed the halt by more than **200 meters** along the road toward the route terminal are filtered out, and remaining buses are sorted by earliest ETA.
 4. **Automated Stale Trip Cleanup (`tripManager.js`):**
    - A background job runs every **60 seconds** to mark trips as `COMPLETED` if no pings have arrived for **10 minutes** or if a bus remains stationary (`< 5 km/h`) within **200 meters** of the final terminal for **2 minutes**, emitting `trip_ended` to connected clients.
 
@@ -156,7 +156,8 @@ Commuter Crowd Tracker/
 │       ├── services/
 │       │   ├── busTypeHelper.js        # Normal / Semi-Luxury / AC / Express normalization & tag fallback
 │       │   ├── directionHelper.js      # Two-way direction normalization & station reversal
-│       │   ├── etaCalculator.js        # Direction-aware next-stop & approaching-bus ETA calculation
+│       │   ├── etaCalculator.js        # Road-distance & direction-aware next-stop / approaching-bus ETA
+│       │   ├── roadDistanceHelper.js   # Along-road polyline projection & geometry cache
 │       │   ├── routeFinderService.js   # Origin -> Destination direct & 1-transfer route finder
 │       │   ├── routeGeometryService.js # Memory + Supabase + OSRM polyline cache service
 │       │   ├── telemetryAggregator.js  # 45s TTL + 300m outlier filtering

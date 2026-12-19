@@ -1,5 +1,6 @@
 const supabase = require('../config/supabase');
 const { getStationsForRoute } = require('./etaCalculator');
+const { setCachedRoadGeometry } = require('./roadDistanceHelper');
 
 const geometryMemoryCache = new Map();
 
@@ -137,12 +138,14 @@ async function getRouteGeometry(routeId, { forceRefresh = false } = {}) {
       source: 'db',
     };
     geometryMemoryCache.set(routeId, payload);
+    setCachedRoadGeometry(routeId, dbGeometry);
     return payload;
   }
 
   const { points, isFallback } = await computeOsrmPolyline(stations);
   if (!isFallback) {
     await persistGeometryToDb(routeId, points);
+    setCachedRoadGeometry(routeId, points);
   }
 
   const payload = {
