@@ -18,6 +18,7 @@ export function useDriverShift({ driverSession, t }) {
   const [isSharingShift, setIsSharingShift] = useState(false);
   const [wakeLockActive, setWakeLockActive] = useState(false);
   const [currentSpeed, setCurrentSpeed] = useState(null);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isReportingIncident, setIsReportingIncident] = useState(false);
   const [noticeMsg, setNoticeMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -66,6 +67,15 @@ export function useDriverShift({ driverSession, t }) {
   }, []);
 
   useEffect(() => {
+    if (!isSharingShift) return undefined;
+    const startedAt = Date.now();
+    const timer = setInterval(() => {
+      setElapsedSeconds(Math.floor((Date.now() - startedAt) / 1000));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [isSharingShift]);
+
+  useEffect(() => {
     const onVisibility = () => {
       if (document.visibilityState === 'visible' && isSharingShift) {
         acquireWakeLock();
@@ -84,6 +94,7 @@ export function useDriverShift({ driverSession, t }) {
     await releaseWakeLock();
     setIsSharingShift(false);
     setCurrentSpeed(null);
+    setElapsedSeconds(0);
     setActiveIncident(null);
   }, [releaseWakeLock]);
 
@@ -234,6 +245,7 @@ export function useDriverShift({ driverSession, t }) {
     isSharingShift,
     wakeLockActive,
     currentSpeed,
+    elapsedSeconds,
     isReportingIncident,
     noticeMsg,
     errorMsg,

@@ -84,6 +84,11 @@ export const translations = {
     profileCrewLabel: 'Driver / Conductor',
     profilePhoneLabel: 'Contact Phone',
     profileTypeLabel: 'Service Type',
+    shiftDirectionLabel: 'Trip Direction',
+    shiftTowards: 'Towards',
+    shiftDurationLabel: 'Shift Time',
+    shiftReadyHint: 'Ready to broadcast live GPS on this route.',
+    shiftQuickAlerts: 'Quick Road Alerts',
   },
   si: {
     brandName: 'LankaTransit Driver',
@@ -170,5 +175,10 @@ export const translations = {
     profileCrewLabel: 'රියදුරු / කොන්දොස්තර',
     profilePhoneLabel: 'දුරකථන අංකය',
     profileTypeLabel: 'බස් වර්ගය',
+    shiftDirectionLabel: 'ගමන් දිශාව',
+    shiftTowards: 'දිශාව:',
+    shiftDurationLabel: 'ගමන් කාලය',
+    shiftReadyHint: 'මෙම මාර්ගයේ සජීවී GPS විකාශනය ආරම්භ කිරීමට සූදානම්.',
+    shiftQuickAlerts: 'ක්ෂණික මාර්ග දැනුම්දීම්',
   },
 };

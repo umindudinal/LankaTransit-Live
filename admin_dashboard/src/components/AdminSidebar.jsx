@@ -8,7 +8,6 @@ import {
   Shield,
   X,
 } from 'lucide-react';
-import { API_BASE_URL } from '../config';
 
 const NAV_ITEMS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -140,19 +139,6 @@ export default function AdminSidebar({
             </div>
           </div>
         )}
-
-        <div className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
-          <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-slate-500">
-            <span>Backend Server</span>
-            <span className="inline-flex items-center gap-1 text-emerald-700">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              Live
-            </span>
-          </div>
-          <div className="text-[11px] font-mono text-slate-700 truncate mt-0.5">
-            {API_BASE_URL}
-          </div>
-        </div>
 
         <button
           type="button"

@@ -28,6 +28,7 @@ function AuthenticatedAppShell({
   onToggleLanguage,
   isOnline,
   driverPlate,
+  routeCode,
   isSharingShift,
   canInstall,
   onInstall,
@@ -42,10 +43,11 @@ function AuthenticatedAppShell({
         lang={lang}
         onToggleLanguage={onToggleLanguage}
         driverPlate={driverPlate}
+        routeCode={routeCode}
         isSharingShift={isSharingShift}
       />
 
-      <main className="max-w-lg w-full mx-auto px-4 pt-4 pb-24 flex-1 flex flex-col gap-3.5">
+      <main className="max-w-md w-full mx-auto px-4 pt-4 pb-24 flex-1 flex flex-col gap-3.5">
         <PwaInstallBanner
           t={t}
           canInstall={canInstall}
@@ -205,6 +207,7 @@ export default function App() {
                 onToggleLanguage={toggleLanguage}
                 isOnline={isOnline}
                 driverPlate={driverPlate}
+                routeCode={driverRouteCode}
                 isSharingShift={shift.isSharingShift}
                 canInstall={canInstall}
                 onInstall={promptInstall}
