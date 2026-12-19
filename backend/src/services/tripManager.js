@@ -10,6 +10,12 @@ const {
   enrichTripWithDirection,
   orderStationsForDirection,
 } = require('./directionHelper');
+const {
+  BUS_TYPES,
+  normalizeBusType,
+  getTripBusType,
+  encodeBusTypeTag,
+} = require('./busTypeHelper');
 
 const PROXIMITY_RADIUS_METERS = 250;
 const STALE_TRIP_MS = 10 * 60 * 1000; // 10 minutes without pings
@@ -22,10 +28,13 @@ function normalizeVehicleId(value) {
   return cleaned.toUpperCase().replace(/\s+/g, ' ');
 }
 
-function isMissingDirectionColumnError(err) {
+function isMissingColumnError(err, columnName) {
   if (!err) return false;
   const msg = String(err.message || '').toLowerCase();
-  return err.code === 'PGRST204' || (msg.includes('direction') && msg.includes('column'));
+  return (
+    (err.code === 'PGRST204' && msg.includes(columnName)) ||
+    (msg.includes(columnName) && msg.includes('column'))
+  );
 }
 
 /**
@@ -39,8 +48,10 @@ async function findOrCreateTrip({
   vehicleIdentifier,
   speed = 0,
   direction = 'OUTBOUND',
+  busType = BUS_TYPES.NORMAL,
 }) {
   const targetDirection = normalizeDirection(direction);
+  const targetBusType = normalizeBusType(busType);
 
   const { data: activeTrips, error: fetchError } = await supabase
     .from('active_trips')
@@ -128,19 +139,54 @@ async function findOrCreateTrip({
 
   let { data: createdTrip, error: insertError } = await supabase
     .from('active_trips')
-    .insert({ ...basePayload, direction: targetDirection })
+    .insert({ ...basePayload, direction: targetDirection, bus_type: targetBusType })
     .select('*, routes(route_code, name, transit_type, origin, destination)')
     .single();
 
-  if (insertError && isMissingDirectionColumnError(insertError)) {
+  if (
+    insertError &&
+    (isMissingColumnError(insertError, 'bus_type') ||
+      isMissingColumnError(insertError, 'direction'))
+  ) {
+    const missingBusType = isMissingColumnError(insertError, 'bus_type');
+    const missingDirection = isMissingColumnError(insertError, 'direction');
+    let taggedId = generatedIdentifier;
+    const fallbackPayload = { ...basePayload };
+
+    if (!missingDirection) {
+      fallbackPayload.direction = targetDirection;
+    } else {
+      taggedId = encodeDirectionTag(taggedId, targetDirection);
+    }
+
+    if (!missingBusType) {
+      fallbackPayload.bus_type = targetBusType;
+    } else {
+      taggedId = encodeBusTypeTag(taggedId, targetBusType);
+    }
+
     ({ data: createdTrip, error: insertError } = await supabase
       .from('active_trips')
-      .insert({
-        ...basePayload,
-        vehicle_identifier: encodeDirectionTag(generatedIdentifier, targetDirection),
-      })
+      .insert({ ...fallbackPayload, vehicle_identifier: taggedId })
       .select('*, routes(route_code, name, transit_type, origin, destination)')
       .single());
+
+    // Handle case where first check detected only one missing column but the other is also missing
+    if (
+      insertError &&
+      (isMissingColumnError(insertError, 'bus_type') ||
+        isMissingColumnError(insertError, 'direction'))
+    ) {
+      const bothTagged = encodeBusTypeTag(
+        encodeDirectionTag(generatedIdentifier, targetDirection),
+        targetBusType
+      );
+      ({ data: createdTrip, error: insertError } = await supabase
+        .from('active_trips')
+        .insert({ ...basePayload, vehicle_identifier: bothTagged })
+        .select('*, routes(route_code, name, transit_type, origin, destination)')
+        .single());
+    }
   }
 
   if (insertError) {
@@ -148,7 +194,11 @@ async function findOrCreateTrip({
   }
 
   return {
-    trip: enrichTripWithDirection({ ...createdTrip, direction: targetDirection }),
+    trip: enrichTripWithDirection({
+      ...createdTrip,
+      direction: targetDirection,
+      bus_type: getTripBusType({ ...createdTrip, bus_type: targetBusType }),
+    }),
     matchedBy: 'created',
     created: true,
   };

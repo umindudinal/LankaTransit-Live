@@ -23,11 +23,18 @@ import {
   Users,
   Gauge,
   Compass,
+  Clock,
 } from 'lucide-react';
 import { API_BASE_URL } from '../config';
 import { supabase } from '../services/supabaseClient';
 import { usePwaInstall } from '../hooks/usePwaInstall';
 import { getDistanceMeters } from '../utils/geo';
+import {
+  busTypeBadgeStyles,
+  freshnessBadgeStyles,
+  getBusTypeLabel,
+  formatLastUpdatedBadge,
+} from '../utils/tripMeta';
 import { fetchRoadAlignedPolyline } from '../utils/routeGeometry';
 import { translations } from '../i18n/translations';
 import CommuterCheckInPanel from '../components/CommuterCheckInPanel';
@@ -132,6 +139,12 @@ export default function LiveMapPage() {
   const [alertsEnabled, setAlertsEnabled] = useState(false);
   const [statusNotice, setStatusNotice] = useState('');
   const [iosHintDismissed, setIosHintDismissed] = useState(false);
+  const [nowTs, setNowTs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowTs(Date.now()), 5000);
+    return () => clearInterval(timer);
+  }, []);
 
   const alertedTripsRef = useRef(new Set());
   const stationsByRouteRef = useRef({});
@@ -329,6 +342,7 @@ export default function LiveMapPage() {
                 current_speed_kmh: payload.speed ?? t.current_speed_kmh,
                 active_commuters_count: payload.commuterCount ?? t.active_commuters_count,
                 eta: payload.eta ?? t.eta,
+                last_updated: payload.lastUpdated ?? t.last_updated,
               }
             : t
         )
@@ -759,6 +773,9 @@ export default function LiveMapPage() {
       const routeCode = trip.routes?.route_code;
       const badgeColor = routeColors[routeCode] || routeColors.default;
       const crowdLabel = t.crowd[trip.crowd_status]?.label || trip.crowd_status;
+      const busTypeKey = trip.bus_type || 'NORMAL';
+      const busTypeLabel = getBusTypeLabel(busTypeKey, t);
+      const updatedBadge = formatLastUpdatedBadge(trip.last_updated, nowTs, t);
       const headingPlace =
         trip.direction === 'INBOUND'
           ? trip.routes?.origin
@@ -789,9 +806,18 @@ export default function LiveMapPage() {
                 {routeCode}
               </span>
               <div className="min-w-0">
-                <h2 className="font-bold text-sm text-slate-900 truncate">
-                  {trip.vehicle_identifier}
-                </h2>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <h2 className="font-bold text-sm text-slate-900 truncate">
+                    {trip.vehicle_identifier}
+                  </h2>
+                  <span
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-md border shrink-0 ${
+                      busTypeBadgeStyles[busTypeKey] || busTypeBadgeStyles.NORMAL
+                    }`}
+                  >
+                    {busTypeLabel}
+                  </span>
+                </div>
                 <p className="text-xs text-slate-500 truncate">
                   {headingPlace ? t.towards(headingPlace) : trip.routes?.name}
                 </p>
@@ -848,15 +874,27 @@ export default function LiveMapPage() {
             )
           )}
 
-          <div className="flex justify-between text-xs text-slate-500 pt-2 border-t border-slate-100">
-            <span className="flex items-center gap-1.5">
-              <Gauge className="w-3.5 h-3.5 text-slate-400" />
-              <strong className="text-slate-700">{trip.current_speed_kmh || 0} km/h</strong>
-            </span>
-            <span className="flex items-center gap-1.5">
-              <Users className="w-3.5 h-3.5 text-slate-400" />
-              <span>{t.ridersSharing(trip.active_commuters_count || 1)}</span>
-            </span>
+          <div className="flex items-center justify-between gap-2 text-xs text-slate-500 pt-2 border-t border-slate-100 flex-wrap">
+            <div className="flex items-center gap-3">
+              <span className="flex items-center gap-1">
+                <Gauge className="w-3.5 h-3.5 text-slate-400" />
+                <strong className="text-slate-700">{trip.current_speed_kmh || 0} km/h</strong>
+              </span>
+              <span className="flex items-center gap-1">
+                <Users className="w-3.5 h-3.5 text-slate-400" />
+                <span>{t.ridersSharing(trip.active_commuters_count || 1)}</span>
+              </span>
+            </div>
+            {updatedBadge && (
+              <span
+                className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                  freshnessBadgeStyles[updatedBadge.freshness]
+                }`}
+              >
+                <Clock className="w-2.5 h-2.5" />
+                <span>{updatedBadge.label}</span>
+              </span>
+            )}
           </div>
         </button>
       );
@@ -1202,6 +1240,10 @@ export default function LiveMapPage() {
                         <strong className="text-sm">
                           {trip.routes?.route_code} • {trip.vehicle_identifier}
                         </strong>
+                        <span className="text-[11px] font-semibold text-slate-600">
+                          {getBusTypeLabel(trip.bus_type, t)} •{' '}
+                          {t.crowd[trip.crowd_status]?.label || trip.crowd_status}
+                        </span>
                         <span>
                           →{' '}
                           {trip.direction === 'INBOUND'
@@ -1211,9 +1253,11 @@ export default function LiveMapPage() {
                         <span>
                           {t.speedLabel}: {trip.current_speed_kmh || 0} km/h
                         </span>
-                        <span>
-                          {t.crowd[trip.crowd_status]?.label || trip.crowd_status}
-                        </span>
+                        {formatLastUpdatedBadge(trip.last_updated, nowTs, t) && (
+                          <span className="text-[11px] text-slate-500">
+                            {formatLastUpdatedBadge(trip.last_updated, nowTs, t).label}
+                          </span>
+                        )}
                       </div>
                     </Popup>
                   </Marker>
@@ -1263,6 +1307,9 @@ export default function LiveMapPage() {
                       const badgeColor = routeColors[routeCode] || routeColors.default;
                       const crowdLabel =
                         t.crowd[trip.crowd_status]?.label || trip.crowd_status;
+                      const busTypeKey = trip.bus_type || 'NORMAL';
+                      const busTypeLabel = getBusTypeLabel(busTypeKey, t);
+                      const updatedBadge = formatLastUpdatedBadge(trip.last_updated, nowTs, t);
                       return (
                         <button
                           key={trip.id}
@@ -1279,12 +1326,21 @@ export default function LiveMapPage() {
                           className="min-w-56.25 snap-start text-left bg-white p-3 rounded-xl border border-slate-200 shadow-xs shrink-0 flex flex-col gap-1.5"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span
-                              style={{ backgroundColor: badgeColor }}
-                              className="text-[11px] font-extrabold px-2 py-0.5 rounded-md text-white"
-                            >
-                              {routeCode}
-                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                style={{ backgroundColor: badgeColor }}
+                                className="text-[11px] font-extrabold px-2 py-0.5 rounded-md text-white"
+                              >
+                                {routeCode}
+                              </span>
+                              <span
+                                className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                                  busTypeBadgeStyles[busTypeKey] || busTypeBadgeStyles.NORMAL
+                                }`}
+                              >
+                                {busTypeLabel}
+                              </span>
+                            </div>
                             <span
                               className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
                                 crowdBadgeStyles[trip.crowd_status] ||
@@ -1314,6 +1370,12 @@ export default function LiveMapPage() {
                                   trip.active_commuters_count || 1
                                 )}`}
                           </div>
+                          {updatedBadge && (
+                            <div className="flex items-center gap-1 text-[10px] font-medium text-slate-500">
+                              <Clock className="w-2.5 h-2.5" />
+                              <span>{updatedBadge.label}</span>
+                            </div>
+                          )}
                         </button>
                       );
                     })}

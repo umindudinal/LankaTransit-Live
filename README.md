@@ -63,7 +63,7 @@ flowchart LR
 
 - **Mobile-First Installable PWA:** Includes `manifest.webmanifest`, PNG app icons (`192x192`, `512x512`, `180x180`), and a Service Worker (`sw.js`) for app-shell caching, offline resilience, and notification clicks.
 - **Bilingual UI (`EN` / `සිං`):** Instant language toggle across map controls, ETA cards, crowd levels, and onboarding flows.
-- **Live Map Radar:** OpenStreetMap tiles with OSRM road-aligned route polylines (waypoint-sampled), custom SVG bus markers with live crowd indicator dots, route dropdown selector, instant bus-stop autocomplete search (`StopSearchBar`), nearest-stop GPS detection, and browser arrival alerts (`<= 3 min`).
+- **Live Map Radar:** OpenStreetMap tiles with OSRM road-aligned route polylines (waypoint-sampled), custom SVG bus markers with live crowd indicator dots, **Bus Service Type** badges (`Normal`, `Semi-Luxury`, `AC`, `Express`), live **"Updated 10s ago"** freshness indicators, route dropdown selector, instant bus-stop autocomplete search (`StopSearchBar`), nearest-stop GPS detection, and browser arrival alerts (`<= 3 min`).
 - **Origin → Destination Route Finder (`Find Bus`):** Lets commuters search from any origin stop (or nearest GPS stop) to any destination without knowing route numbers, returning **direct buses** (with required `OUTBOUND`/`INBOUND` direction and live active bus count) plus **1-transfer connections** (`<= 350m` walk) with one-tap map filtering.
 - **Onboard Live Sharing, Wake Lock & 250m Auto Check-Out (Geofencing):** Browser `Geolocation.watchPosition` telemetry streaming paired with the **Screen Wake Lock API** so the screen stays awake while sharing, plus automatic **250m route geofencing** on both the client and backend that ends sharing (`autoCheckedOut: true`) if a rider walks > 250m off the bus corridor after alighting.
 - **4-Tier Crowd Voting with GPS Proximity & Rate-Limiting:** Commuters report cabin occupancy as `LOW`, `MODERATE`, `HIGH`, or `PACKED`; the backend verifies voter `(lat, lng)` is within **500m** of the active bus, rate-limits each `sessionId` to **1 vote per bus every 15 minutes** (`429 VOTE_RATE_LIMITED`), and broadcasts the dominant occupancy status.
@@ -154,8 +154,10 @@ Commuter Crowd Tracker/
 │       │   ├── importOsmBusStops.js    # OSM Overpass + OSRM intermediate bus-halt importer
 │       │   └── syncUserRoutesAndStops.js # Full 9-route (262-stop) unified sync script
 │       ├── services/
+│       │   ├── busTypeHelper.js        # Normal / Semi-Luxury / AC / Express normalization & tag fallback
 │       │   ├── directionHelper.js      # Two-way direction normalization & station reversal
 │       │   ├── etaCalculator.js        # Direction-aware next-stop & approaching-bus ETA calculation
+│       │   ├── routeFinderService.js   # Origin -> Destination direct & 1-transfer route finder
 │       │   ├── routeGeometryService.js # Memory + Supabase + OSRM polyline cache service
 │       │   ├── telemetryAggregator.js  # 45s TTL + 300m outlier filtering
 │       │   ├── transitService.js       # Shared REST & Socket telemetry/vote logic
@@ -181,6 +183,7 @@ Commuter Crowd Tracker/
         ├── main.jsx                    # Service Worker registration in production
         ├── components/
         │   ├── CommuterCheckInPanel.jsx
+        │   ├── RouteFinderPanel.jsx    # Bilingual Origin -> Destination bus finder
         │   └── StopSearchBar.jsx       # Instant bus-stop autocomplete search
         ├── hooks/
         │   └── usePwaInstall.js
@@ -192,8 +195,9 @@ Commuter Crowd Tracker/
         │   ├── socket.js
         │   └── supabaseClient.js       # Optional Supabase Realtime browser client
         └── utils/
-            ├── geo.js                  # Haversine distance utility
-            └── session.js              # Persistent browser commuter session ID
+            ├── geo.js                  # Haversine & polyline distance utilities
+            ├── session.js              # Persistent browser commuter session ID
+            └── tripMeta.js             # Bus service type badges & relative last-updated formatting
 ```
 
 ---

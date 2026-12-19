@@ -45,7 +45,8 @@ app.get('/health', (req, res) => {
 // Auto-match commuter onto a nearby active trip or create a new trip on the route
 app.post('/api/trips/board', async (req, res) => {
   try {
-    const { routeId, lat, lng, vehicleIdentifier, speed, direction } = req.body || {};
+    const { routeId, lat, lng, vehicleIdentifier, speed, direction, busType } =
+      req.body || {};
 
     if (!routeId || !Number.isFinite(lat) || !Number.isFinite(lng)) {
       return res.status(400).json({
@@ -60,6 +61,7 @@ app.post('/api/trips/board', async (req, res) => {
       vehicleIdentifier,
       speed,
       direction,
+      busType,
     });
 
     if (result.created && result.trip) {

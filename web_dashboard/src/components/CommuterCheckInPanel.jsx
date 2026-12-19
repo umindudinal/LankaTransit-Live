@@ -11,6 +11,7 @@ import {
 import { API_BASE_URL } from '../config';
 import { getCommuterSessionId } from '../utils/session';
 import { getDistanceToPolylineMeters } from '../utils/geo';
+import { BUS_TYPE_OPTIONS, getBusTypeLabel } from '../utils/tripMeta';
 
 const CROWD_LEVELS = [
   {
@@ -112,6 +113,7 @@ export default function CommuterCheckInPanel({
   const [direction, setDirection] = useState(() =>
     String(initialDirection).toUpperCase() === 'INBOUND' ? 'INBOUND' : 'OUTBOUND'
   );
+  const [busType, setBusType] = useState('NORMAL');
   const [vehicleInput, setVehicleInput] = useState(initialBusId);
   const [selectedTripId, setSelectedTripId] = useState('');
 
@@ -393,6 +395,7 @@ export default function CommuterCheckInPanel({
             vehicleIdentifier: vehicleInput.trim() || undefined,
             speed: speedKmh,
             direction,
+            busType,
           });
 
           const { trip, matchedBy, distanceMeters } = res.data;
@@ -617,6 +620,29 @@ export default function CommuterCheckInPanel({
 
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                {t.busTypeLabel}
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                {BUS_TYPE_OPTIONS.map((optType) => (
+                  <button
+                    key={optType}
+                    type="button"
+                    disabled={isCheckedIn || isBoarding}
+                    onClick={() => setBusType(optType)}
+                    className={`min-h-9.5 px-2 py-1.5 rounded-xl border text-[11px] font-bold truncate transition disabled:opacity-60 ${
+                      busType === optType
+                        ? 'bg-slate-900 border-slate-900 text-white'
+                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    {getBusTypeLabel(optType, t)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">
                 {t.plateLabel}
               </label>
               <input
@@ -648,10 +674,11 @@ export default function CommuterCheckInPanel({
                     trip.direction === 'INBOUND'
                       ? trip.routes?.origin
                       : trip.routes?.destination;
+                  const typeBadge = getBusTypeLabel(trip.bus_type, t);
                   return (
                     <option key={trip.id} value={trip.id}>
-                      {trip.routes?.route_code} ({target ? `→ ${target}` : ''}) •{' '}
-                      {trip.vehicle_identifier}
+                      {trip.routes?.route_code} [{typeBadge}] (
+                      {target ? `→ ${target}` : ''}) • {trip.vehicle_identifier}
                     </option>
                   );
                 })

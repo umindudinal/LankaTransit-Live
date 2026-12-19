@@ -1,10 +1,12 @@
+const { getTripBusType, stripBusTypeTag } = require('./busTypeHelper');
+
 const DIRECTIONS = {
   OUTBOUND: 'OUTBOUND',
   INBOUND: 'INBOUND',
 };
 
-const INBOUND_TAG_REGEX = /\s*\[INBOUND\]$/i;
-const OUTBOUND_TAG_REGEX = /\s*\[OUTBOUND\]$/i;
+const INBOUND_TAG_REGEX = /\s*\[INBOUND\]/gi;
+const OUTBOUND_TAG_REGEX = /\s*\[OUTBOUND\]/gi;
 
 function normalizeDirection(value) {
   const v = String(value || '').trim().toUpperCase();
@@ -16,21 +18,25 @@ function getTripDirection(trip) {
   if (trip.direction) {
     return normalizeDirection(trip.direction);
   }
-  if (INBOUND_TAG_REGEX.test(trip.vehicle_identifier || '')) {
+  if (/\[INBOUND\]/i.test(trip.vehicle_identifier || '')) {
     return DIRECTIONS.INBOUND;
   }
   return DIRECTIONS.OUTBOUND;
 }
 
 function stripDirectionTag(vehicleIdentifier) {
-  return String(vehicleIdentifier || '')
-    .replace(INBOUND_TAG_REGEX, '')
-    .replace(OUTBOUND_TAG_REGEX, '')
-    .trim();
+  return stripBusTypeTag(
+    String(vehicleIdentifier || '')
+      .replace(INBOUND_TAG_REGEX, '')
+      .replace(OUTBOUND_TAG_REGEX, '')
+  ).trim();
 }
 
 function encodeDirectionTag(vehicleIdentifier, direction) {
-  const clean = stripDirectionTag(vehicleIdentifier);
+  const clean = String(vehicleIdentifier || '')
+    .replace(INBOUND_TAG_REGEX, '')
+    .replace(OUTBOUND_TAG_REGEX, '')
+    .trim();
   return normalizeDirection(direction) === DIRECTIONS.INBOUND
     ? `${clean} [INBOUND]`
     : clean;
@@ -39,9 +45,11 @@ function encodeDirectionTag(vehicleIdentifier, direction) {
 function enrichTripWithDirection(trip) {
   if (!trip) return trip;
   const direction = getTripDirection(trip);
+  const busType = getTripBusType(trip);
   return {
     ...trip,
     direction,
+    bus_type: busType,
     vehicle_identifier: stripDirectionTag(trip.vehicle_identifier),
   };
 }

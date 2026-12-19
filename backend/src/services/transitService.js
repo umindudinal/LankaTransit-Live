@@ -181,6 +181,7 @@ async function processTelemetryPing({ tripId, sessionId, lat, lng, speed = 0 }) 
     );
   }
 
+  const nowIso = new Date().toISOString();
   const { error } = await supabase
     .from('active_trips')
     .update({
@@ -188,7 +189,7 @@ async function processTelemetryPing({ tripId, sessionId, lat, lng, speed = 0 }) 
       current_lng: aggregated.lng,
       current_speed_kmh: aggregated.speed,
       active_commuters_count: aggregated.commuterCount,
-      last_updated: new Date().toISOString(),
+      last_updated: nowIso,
     })
     .eq('id', tripId);
 
@@ -200,6 +201,7 @@ async function processTelemetryPing({ tripId, sessionId, lat, lng, speed = 0 }) 
     tripId,
     ...aggregated,
     eta: etaInfo,
+    lastUpdated: nowIso,
   };
 }
 
