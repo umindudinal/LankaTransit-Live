@@ -5,10 +5,21 @@ const { normalizeDirection, enrichTripWithDirection } = require('./directionHelp
 const { findOrCreateTrip } = require('./tripManager');
 const { purgePingsForTrips } = require('./telemetryAggregator');
 
-function createDriverError(message, statusCode, code) {
+const MAX_PIN_ATTEMPTS = 5;
+const PIN_LOCKOUT_MS = 15 * 60 * 1000;
+const WEAK_PINS = new Set([
+  '0000', '1111', '2222', '3333', '4444', '5555', '6666', '7777', '8888', '9999',
+  '1234', '2345', '3456', '4567', '5678', '6789', '0123',
+  '4321', '5432', '6543', '7654', '8765', '9876', '3210',
+  '1212', '1004', '2000', '2024', '2025', '2026', '12345', '123456', '654321',
+]);
+const loginFailures = new Map();
+
+function createDriverError(message, statusCode, code, extra = {}) {
   const err = new Error(message);
   err.statusCode = statusCode;
   err.code = code;
+  Object.assign(err, extra);
   return err;
 }
 
@@ -25,6 +36,51 @@ function isValidPlate(plate) {
 
 function isValidPin(pin) {
   return /^\d{4,6}$/.test(String(pin || '').trim());
+}
+
+function validateStrongPin(pin, plate = '') {
+  const cleanPin = String(pin || '').trim();
+  if (!isValidPin(cleanPin)) {
+    throw createDriverError('PIN must be 4 to 6 digits.', 400, 'INVALID_PIN');
+  }
+  if (/^(\d)\1+$/.test(cleanPin) || WEAK_PINS.has(cleanPin)) {
+    throw createDriverError(
+      'Choose a stronger PIN (avoid 1234, 0000, repeated or sequential digits).',
+      400,
+      'WEAK_PIN'
+    );
+  }
+  const plateDigits = String(plate || '').replace(/\D+/g, '');
+  if (plateDigits.length >= 4 && cleanPin === plateDigits) {
+    throw createDriverError(
+      'PIN cannot match the digits on your bus number plate.',
+      400,
+      'WEAK_PIN'
+    );
+  }
+}
+
+function getLockoutRemainingMinutes(plate, nowMs = Date.now()) {
+  const record = loginFailures.get(plate);
+  if (!record?.lockUntilMs) return 0;
+  if (nowMs >= record.lockUntilMs) {
+    loginFailures.delete(plate);
+    return 0;
+  }
+  return Math.max(1, Math.ceil((record.lockUntilMs - nowMs) / 60000));
+}
+
+function recordFailedLogin(plate, nowMs = Date.now()) {
+  const cur = loginFailures.get(plate) || { count: 0, lockUntilMs: 0 };
+  const nextCount = cur.count + 1;
+  if (nextCount >= MAX_PIN_ATTEMPTS) {
+    loginFailures.set(plate, {
+      count: nextCount,
+      lockUntilMs: nowMs + PIN_LOCKOUT_MS,
+    });
+  } else {
+    loginFailures.set(plate, { count: nextCount, lockUntilMs: 0 });
+  }
 }
 
 function hashPin(pin) {
@@ -87,9 +143,7 @@ async function registerDriverBus({
   if (cleanPhone.length < 7 || cleanPhone.length > 20) {
     throw createDriverError('Enter a valid contact phone number.', 400, 'PHONE_REQUIRED');
   }
-  if (!isValidPin(pin)) {
-    throw createDriverError('PIN must be 4 to 6 digits.', 400, 'INVALID_PIN');
-  }
+  validateStrongPin(pin, plate);
 
   const { data: routeRow, error: routeErr } = await supabase
     .from('routes')
@@ -126,14 +180,14 @@ async function registerDriverBus({
       driver_name: cleanName,
       contact_phone: cleanPhone,
       pin_hash: hashPin(pin),
-      is_verified: true,
+      is_verified: false,
     })
     .select('*, routes(route_code, name, transit_type, origin, destination)')
     .single();
 
   if (insertErr) throw new Error(insertErr.message);
 
-  return { bus: sanitizeBusPublic(created) };
+  return { bus: sanitizeBusPublic(created), pendingApproval: true };
 }
 
 async function loginDriverBus({ vehicleIdentifier, pin }) {
@@ -146,6 +200,16 @@ async function loginDriverBus({ vehicleIdentifier, pin }) {
     );
   }
 
+  const lockMins = getLockoutRemainingMinutes(plate);
+  if (lockMins > 0) {
+    throw createDriverError(
+      `Too many incorrect PIN attempts. Try again in ${lockMins} minute(s).`,
+      429,
+      'DRIVER_LOCKED_OUT',
+      { retryAfterMinutes: lockMins }
+    );
+  }
+
   const { data: busRow, error } = await supabase
     .from('registered_buses')
     .select('*, routes(route_code, name, transit_type, origin, destination)')
@@ -154,6 +218,16 @@ async function loginDriverBus({ vehicleIdentifier, pin }) {
 
   if (error) throw new Error(error.message);
   if (!busRow || !verifyPin(pin, busRow.pin_hash)) {
+    recordFailedLogin(plate);
+    const remainingMins = getLockoutRemainingMinutes(plate);
+    if (remainingMins > 0) {
+      throw createDriverError(
+        `Too many incorrect PIN attempts. Locked for ${remainingMins} minute(s).`,
+        429,
+        'DRIVER_LOCKED_OUT',
+        { retryAfterMinutes: remainingMins }
+      );
+    }
     throw createDriverError(
       'Invalid bus plate number or PIN.',
       401,
@@ -161,6 +235,7 @@ async function loginDriverBus({ vehicleIdentifier, pin }) {
     );
   }
 
+  loginFailures.delete(plate);
   return { bus: sanitizeBusPublic(busRow) };
 }
 
@@ -181,6 +256,13 @@ async function startDriverShift({
   }
 
   const { bus } = await loginDriverBus({ vehicleIdentifier, pin });
+  if (!bus.is_verified) {
+    throw createDriverError(
+      'Your bus registration is awaiting admin verification before starting shifts.',
+      403,
+      'BUS_PENDING_APPROVAL'
+    );
+  }
   const targetDirection = normalizeDirection(direction);
 
   const boardResult = await findOrCreateTrip({
@@ -261,6 +343,7 @@ async function endDriverShift({ tripId, vehicleIdentifier, pin }) {
 module.exports = {
   normalizePlate,
   isValidPin,
+  validateStrongPin,
   hashPin,
   verifyPin,
   registerDriverBus,

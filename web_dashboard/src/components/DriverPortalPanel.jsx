@@ -12,6 +12,7 @@ import {
   Navigation,
   Printer,
   QrCode,
+  RefreshCw,
   Square,
   Sun,
   Wrench,
@@ -161,6 +162,35 @@ export default function DriverPortalPanel({
     setWakeLockActive(false);
   };
 
+  const translateDriverError = (err) => {
+    const data = err.response?.data;
+    if (data?.code === 'WEAK_PIN') return t.driverWeakPin;
+    if (data?.code === 'DRIVER_LOCKED_OUT') {
+      return t.driverLockedOut(data.retryAfterMinutes || 15);
+    }
+    if (data?.code === 'BUS_PENDING_APPROVAL') return t.driverPendingBanner;
+    return data?.error || err.message;
+  };
+
+  const handleRefreshBusStatus = async () => {
+    if (!driverSession) return;
+    setAuthLoading(true);
+    setErrorMsg('');
+    try {
+      const res = await axios.post(`${API_BASE_URL}/api/drivers/login`, {
+        vehicleIdentifier: driverSession.bus.vehicle_identifier,
+        pin: driverSession.pin,
+      });
+      const updatedSession = { bus: res.data.bus, pin: driverSession.pin };
+      writeDriverSession(updatedSession);
+      setDriverSession(updatedSession);
+    } catch (err) {
+      setErrorMsg(translateDriverError(err));
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
   const handleRegister = async (e) => {
     e.preventDefault();
     setErrorMsg('');
@@ -180,7 +210,7 @@ export default function DriverPortalPanel({
       setDriverSession(nextSession);
       setPinInput('');
     } catch (err) {
-      setErrorMsg(err.response?.data?.error || err.message);
+      setErrorMsg(translateDriverError(err));
     } finally {
       setAuthLoading(false);
     }
@@ -201,7 +231,7 @@ export default function DriverPortalPanel({
       setDriverSession(nextSession);
       setPinInput('');
     } catch (err) {
-      setErrorMsg(err.response?.data?.error || err.message);
+      setErrorMsg(translateDriverError(err));
     } finally {
       setAuthLoading(false);
     }
@@ -595,6 +625,9 @@ export default function DriverPortalPanel({
               placeholder={t.driverPinPlaceholder}
               className="w-full min-h-10.5 bg-slate-50 text-slate-900 text-base lg:text-xs font-bold tracking-widest rounded-xl px-3 py-2 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
             />
+            {authTab === 'register' && (
+              <p className="text-[11px] text-slate-500 mt-1">{t.driverPinHint}</p>
+            )}
           </div>
 
           <button
@@ -637,10 +670,16 @@ export default function DriverPortalPanel({
               <span className="text-sm font-extrabold text-slate-900 truncate">
                 {driverPlate}
               </span>
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                <BadgeCheck className="w-3 h-3" />
-                {t.verifiedBusBadge}
-              </span>
+              {driverSession.bus.is_verified ? (
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  <BadgeCheck className="w-3 h-3" />
+                  {t.verifiedBusBadge}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                  {t.driverPendingBadge}
+                </span>
+              )}
             </div>
             <p className="text-[11px] text-slate-500 truncate">
               {getBusTypeLabel(driverSession.bus.bus_type, t)} •{' '}
@@ -657,6 +696,23 @@ export default function DriverPortalPanel({
           <LogOut className="w-4 h-4" />
         </button>
       </div>
+
+      {!driverSession.bus.is_verified && (
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex flex-col gap-2">
+          <p className="text-xs font-medium text-amber-900 leading-relaxed">
+            {t.driverPendingBanner}
+          </p>
+          <button
+            type="button"
+            disabled={authLoading}
+            onClick={handleRefreshBusStatus}
+            className="self-start inline-flex items-center gap-1.5 text-[11px] font-bold bg-white hover:bg-amber-100/60 text-amber-900 border border-amber-300 px-3 py-1.5 rounded-lg transition disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${authLoading ? 'animate-spin' : ''}`} />
+            <span>{t.driverCheckStatus}</span>
+          </button>
+        </div>
+      )}
 
       {/* Shift Control Card */}
       <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col gap-3">
@@ -693,7 +749,7 @@ export default function DriverPortalPanel({
 
         <button
           type="button"
-          disabled={isStartingShift}
+          disabled={isStartingShift || (!isSharingShift && !driverSession.bus.is_verified)}
           onClick={isSharingShift ? handleEndShift : handleStartShift}
           className={`w-full min-h-12 py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition shadow-sm disabled:opacity-50 ${
             isSharingShift

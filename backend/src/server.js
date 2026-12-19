@@ -35,9 +35,23 @@ const {
   startDriverShift,
   endDriverShift,
 } = require('./services/driverService');
+const {
+  verifyAdminSecret,
+  getAdminOverview,
+  setBusVerificationStatus,
+  deleteRegisteredBus,
+  forceEndTrip,
+  clearTripIncidentAdmin,
+} = require('./services/adminService');
 
 const app = express();
-app.use(cors({ origin: '*', methods: ['GET', 'POST', 'OPTIONS'] }));
+app.use(
+  cors({
+    origin: '*',
+    methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'x-admin-secret'],
+  })
+);
 app.use(express.json());
 
 let io = null;
@@ -65,7 +79,11 @@ app.post('/api/drivers/login', async (req, res) => {
     const result = await loginDriverBus(req.body || {});
     res.json(result);
   } catch (err) {
-    res.status(err.statusCode || 500).json({ error: err.message, code: err.code });
+    res.status(err.statusCode || 500).json({
+      error: err.message,
+      code: err.code,
+      retryAfterMinutes: err.retryAfterMinutes,
+    });
   }
 });
 
@@ -77,7 +95,11 @@ app.post('/api/drivers/start-trip', async (req, res) => {
     }
     res.status(result.created ? 201 : 200).json(result);
   } catch (err) {
-    res.status(err.statusCode || 500).json({ error: err.message, code: err.code });
+    res.status(err.statusCode || 500).json({
+      error: err.message,
+      code: err.code,
+      retryAfterMinutes: err.retryAfterMinutes,
+    });
   }
 });
 
@@ -88,6 +110,55 @@ app.post('/api/drivers/end-trip', async (req, res) => {
     res.json(result);
   } catch (err) {
     res.status(err.statusCode || 500).json({ error: err.message, code: err.code });
+  }
+});
+
+// Protected Admin Endpoints (require x-admin-secret header matching ADMIN_SECRET)
+app.get('/api/admin/overview', verifyAdminSecret, async (req, res) => {
+  try {
+    const data = await getAdminOverview();
+    res.json(data);
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ error: err.message });
+  }
+});
+
+app.post('/api/admin/buses/:busId/verify', verifyAdminSecret, async (req, res) => {
+  try {
+    const { isVerified = true } = req.body || {};
+    const result = await setBusVerificationStatus(req.params.busId, isVerified);
+    res.json(result);
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/admin/buses/:busId', verifyAdminSecret, async (req, res) => {
+  try {
+    const result = await deleteRegisteredBus(req.params.busId);
+    res.json(result);
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ error: err.message });
+  }
+});
+
+app.post('/api/admin/trips/:tripId/end', verifyAdminSecret, async (req, res) => {
+  try {
+    const result = await forceEndTrip(req.params.tripId);
+    io?.emit('trip_ended', { tripIds: [result.tripId] });
+    res.json(result);
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ error: err.message });
+  }
+});
+
+app.post('/api/admin/trips/:tripId/clear-incident', verifyAdminSecret, async (req, res) => {
+  try {
+    const result = await clearTripIncidentAdmin(req.params.tripId);
+    io?.emit('incident_update', result);
+    res.json(result);
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ error: err.message });
   }
 });
 

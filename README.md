@@ -70,7 +70,8 @@ flowchart LR
 - **Traffic & Breakdown Quick Alerts:** Commuters within **500m** can tap quick buttons to report **Heavy Traffic** (auto-expires after 20 min) or **Breakdown** (45 min) or clear resolved alerts, displaying warning badges on bus cards and map markers.
 - **Peak-Hour Crowd Prediction (`Trends`):** Aggregates historical `crowd_votes` by **Asia/Colombo (`UTC+05:30`)** local hour over the past 30 days to render an interactive hourly crowd trend chart and peak-hour insight per route & direction.
 - **Two-Way Direction Support (`OUTBOUND` / `INBOUND`):** Riders choose their destination direction when boarding, preventing opposite-direction buses from colliding during 250m proximity matching, while reversing stop sequences and ETA calculations dynamically.
-- **Driver Bus Registration, Verified Shifts & QR Sticker Generator (`?mode=driver`):** Drivers/conductors register their bus plate (`WP NB-4521`), route, bus type, phone, and 4–6 digit PIN (`scrypt`-hashed), launch **Verified Bus** live GPS shifts (`POST /api/drivers/start-trip`), and download/print custom **QR Stickers** for passengers.
+- **Driver Bus Registration, Verified Shifts & QR Sticker Generator (`?mode=driver`):** Drivers/conductors register their bus plate (`WP NB-4521`), route, bus type, phone, and strong 4–6 digit PIN (`scrypt`-hashed, rejecting weak/plate-matching PINs with 5-attempt lockout). Registrations start in **Pending Approval** until verified in the separate **Admin Dashboard**, then launch **Verified Bus** live GPS shifts (`POST /api/drivers/start-trip`) and generate printable **QR Stickers**.
+- **Separate Admin Moderation Dashboard (`admin_dashboard/`):** Standalone React + Vite app protected by `ADMIN_SECRET` (`x-admin-secret` header with constant-time check and IP lockout) to approve/revoke/delete bus registrations, force-end stale/fake active trips, and clear incident alerts without exposing admin code in the commuter PWA bundle.
 - **QR Sticker Deep-Linking:** Opening the PWA with `?route=138&bus=WP-NB-4521&dir=INBOUND` opens the **Onboard** tab pre-filled for one-tap bus check-in.
 
 ---
@@ -157,7 +158,8 @@ Commuter Crowd Tracker/
 │       │   ├── importOsmBusStops.js    # OSM Overpass + OSRM intermediate bus-halt importer
 │       │   └── syncUserRoutesAndStops.js # Full 9-route (262-stop) unified sync script
 │       ├── services/
-│       │   ├── busTypeHelper.js        # Normal / Semi-Luxury / AC / Express normalization & tag fallback
+│       │   ├── adminService.js           # x-admin-secret middleware, fleet approval & trip moderation
+│       │   ├── busTypeHelper.js          # Normal / Semi-Luxury / AC / Express normalization & tag fallback
 │       │   ├── crowdPredictionService.js # Historical Asia/Colombo hourly crowd trend aggregation
 │       │   ├── directionHelper.js      # Two-way direction normalization & station reversal
 │       │   ├── driverService.js        # Driver bus registration (scrypt PIN), verified shifts & lifecycle
@@ -203,10 +205,17 @@ Commuter Crowd Tracker/
         ├── services/
         │   ├── socket.js
         │   └── supabaseClient.js       # Optional Supabase Realtime browser client
-        └── utils/
-            ├── geo.js                  # Haversine & polyline distance utilities
-            ├── session.js              # Persistent browser commuter session ID
-            └── tripMeta.js             # Bus service type badges & relative last-updated formatting
+│       └── utils/
+│           ├── geo.js                  # Haversine & polyline distance utilities
+│           ├── session.js              # Persistent browser commuter session ID
+│           └── tripMeta.js             # Bus service type badges & relative last-updated formatting
+└── admin_dashboard/                    # Standalone Admin Console (deploy as separate Vercel project)
+    ├── .env.example
+    ├── vercel.json
+    ├── package.json
+    └── src/
+        ├── config.js                   # VITE_API_URL configuration
+        └── App.jsx                     # Passkey login, bus approvals & live trip moderation
 ```
 
 ---
@@ -300,6 +309,11 @@ npm run preview
 | `POST` | `/api/drivers/login` | Authenticate driver/conductor using bus plate and PIN |
 | `POST` | `/api/drivers/start-trip` | Start a verified driver shift trip with live GPS (`OUTBOUND` \| `INBOUND`) |
 | `POST` | `/api/drivers/end-trip` | End the active driver shift trip and clear pings |
+| `GET` | `/api/admin/overview` | Fetch admin KPIs, registered buses, and active trips (`x-admin-secret` required) |
+| `POST` | `/api/admin/buses/:busId/verify` | Approve (`isVerified: true`) or revoke a registered bus (`x-admin-secret` required) |
+| `DELETE` | `/api/admin/buses/:busId` | Delete/reject a registered bus (`x-admin-secret` required) |
+| `POST` | `/api/admin/trips/:tripId/end` | Force-end an active trip (`x-admin-secret` required) |
+| `POST` | `/api/admin/trips/:tripId/clear-incident` | Clear active traffic/breakdown alert (`x-admin-secret` required) |
 | `GET` | `/api/routes` | List all transit routes ordered by `route_code` |
 | `GET` | `/api/routes/find` | Find direct and 1-transfer bus routes between `origin` and `destination` stops |
 | `GET` | `/api/routes/:routeId/crowd-trends` | Aggregate 30-day historical `crowd_votes` by Colombo local hour for a route |

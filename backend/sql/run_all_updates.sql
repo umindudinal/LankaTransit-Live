@@ -69,7 +69,7 @@ CREATE TABLE IF NOT EXISTS public.registered_buses (
   driver_name text NOT NULL,
   contact_phone character varying(20) NOT NULL,
   pin_hash text NOT NULL,
-  is_verified boolean NOT NULL DEFAULT true,
+  is_verified boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT registered_buses_pkey PRIMARY KEY (id),
@@ -85,6 +85,9 @@ CREATE INDEX IF NOT EXISTS idx_registered_buses_route
 ALTER TABLE public.active_trips
   ADD COLUMN IF NOT EXISTS registered_bus_id uuid REFERENCES public.registered_buses(id) ON DELETE SET NULL,
   ADD COLUMN IF NOT EXISTS is_driver_trip boolean NOT NULL DEFAULT false;
+
+ALTER TABLE public.registered_buses
+  ALTER COLUMN is_verified SET DEFAULT false;
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.registered_buses TO anon, authenticated, service_role;
 ALTER TABLE public.registered_buses DISABLE ROW LEVEL SECURITY;
