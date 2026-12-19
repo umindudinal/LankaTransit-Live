@@ -1,4 +1,4 @@
-import { BadgeCheck, LogOut, RefreshCw } from 'lucide-react';
+import { BadgeCheck, RefreshCw } from 'lucide-react';
 import { getRouteBadgeColor } from '../utils/driverSession';
 import { getBusTypeLabel } from '../utils/tripMeta';
 
@@ -8,7 +8,6 @@ export default function BusSummaryCard({
   routeCode,
   refreshing,
   onRefreshStatus,
-  onLogout,
 }) {
   const routeBadgeColor = getRouteBadgeColor(routeCode);
 
@@ -43,14 +42,6 @@ export default function BusSummaryCard({
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onLogout}
-          title={t.driverLogoutCta}
-          className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 shrink-0 transition"
-        >
-          <LogOut className="w-4 h-4" />
-        </button>
       </div>
 
       {!bus.is_verified && (

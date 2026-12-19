@@ -1,11 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2 } from 'lucide-react';
-import BusSummaryCard from '../components/BusSummaryCard';
-import QrStickerCard from '../components/QrStickerCard';
-import ShiftControlCard from '../components/ShiftControlCard';
 import {
   endDriverTrip,
-  loginDriverBus,
   reportDriverIncident,
   sendDriverPing,
   startDriverTrip,
@@ -15,13 +10,7 @@ import { getDriverSessionId } from '../utils/tripMeta';
 
 const PING_THROTTLE_MS = 3000;
 
-export default function DriverDashboardPage({
-  t,
-  routes,
-  driverSession,
-  onUpdateSession,
-  onLogout,
-}) {
+export function useDriverShift({ driverSession, t }) {
   const [direction, setDirection] = useState('OUTBOUND');
   const [activeTripId, setActiveTripId] = useState('');
   const [activeIncident, setActiveIncident] = useState(null);
@@ -30,7 +19,6 @@ export default function DriverDashboardPage({
   const [wakeLockActive, setWakeLockActive] = useState(false);
   const [currentSpeed, setCurrentSpeed] = useState(null);
   const [isReportingIncident, setIsReportingIncident] = useState(false);
-  const [refreshingStatus, setRefreshingStatus] = useState(false);
   const [noticeMsg, setNoticeMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -41,10 +29,7 @@ export default function DriverDashboardPage({
   const activeShiftTripRef = useRef(null);
   const sessionIdRef = useRef(getDriverSessionId());
 
-  const driverRouteObj =
-    routes.find((r) => r.id === driverSession.bus.route_id) || driverSession.bus.routes;
-  const driverRouteCode = driverRouteObj?.route_code || '';
-  const driverPlate = driverSession.bus.vehicle_identifier || '';
+  const driverPlate = driverSession?.bus?.vehicle_identifier || '';
 
   const acquireWakeLock = useCallback(async () => {
     if (!('wakeLock' in navigator)) return;
@@ -90,7 +75,7 @@ export default function DriverDashboardPage({
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, [acquireWakeLock, isSharingShift]);
 
-  const stopDriverWatch = async () => {
+  const stopDriverWatch = useCallback(async () => {
     if (watchIdRef.current !== null && 'geolocation' in navigator) {
       navigator.geolocation.clearWatch(watchIdRef.current);
       watchIdRef.current = null;
@@ -100,30 +85,14 @@ export default function DriverDashboardPage({
     setIsSharingShift(false);
     setCurrentSpeed(null);
     setActiveIncident(null);
-  };
+  }, [releaseWakeLock]);
 
-  const handleRefreshBusStatus = async () => {
-    setRefreshingStatus(true);
-    setErrorMsg('');
-    try {
-      const data = await loginDriverBus({
-        vehicleIdentifier: driverSession.bus.vehicle_identifier,
-        pin: driverSession.pin,
-      });
-      onUpdateSession({ bus: data.bus, pin: driverSession.pin });
-    } catch (err) {
-      setErrorMsg(translateDriverError(err, t));
-    } finally {
-      setRefreshingStatus(false);
-    }
-  };
-
-  const handleEndShift = async () => {
+  const endShift = useCallback(async () => {
     const tripIdToEnd = activeShiftTripRef.current || activeTripId;
     await stopDriverWatch();
     setActiveTripId('');
 
-    if (tripIdToEnd) {
+    if (tripIdToEnd && driverSession) {
       try {
         await endDriverTrip({
           tripId: tripIdToEnd,
@@ -134,14 +103,7 @@ export default function DriverDashboardPage({
         setErrorMsg(translateDriverError(err, t));
       }
     }
-  };
-
-  const handleLogoutClick = async () => {
-    if (isSharingShift) {
-      await handleEndShift();
-    }
-    onLogout();
-  };
+  }, [activeTripId, driverSession, stopDriverWatch, t]);
 
   const pushDriverPing = async (tripId, lat, lng, speedKmh) => {
     try {
@@ -156,8 +118,8 @@ export default function DriverDashboardPage({
     }
   };
 
-  const handleStartShift = () => {
-    if (!('geolocation' in navigator)) {
+  const startShift = () => {
+    if (!driverSession || !('geolocation' in navigator)) {
       setErrorMsg(t.gpsRequired);
       return;
     }
@@ -233,7 +195,7 @@ export default function DriverDashboardPage({
     );
   };
 
-  const handleDriverIncident = async (incidentType) => {
+  const reportIncident = async (incidentType) => {
     const tripId = activeShiftTripRef.current || activeTripId;
     if (!tripId || isReportingIncident) return;
     setErrorMsg('');
@@ -264,54 +226,21 @@ export default function DriverDashboardPage({
     }
   };
 
-  return (
-    <>
-      <BusSummaryCard
-        t={t}
-        bus={driverSession.bus}
-        routeCode={driverRouteCode}
-        refreshing={refreshingStatus}
-        onRefreshStatus={handleRefreshBusStatus}
-        onLogout={handleLogoutClick}
-      />
-
-      <ShiftControlCard
-        t={t}
-        routeObj={driverRouteObj}
-        isVerified={driverSession.bus.is_verified}
-        direction={direction}
-        onChangeDirection={setDirection}
-        isSharingShift={isSharingShift}
-        isStartingShift={isStartingShift}
-        onStartShift={handleStartShift}
-        onEndShift={handleEndShift}
-        wakeLockActive={wakeLockActive}
-        currentSpeed={currentSpeed}
-        activeIncident={activeIncident}
-        isReportingIncident={isReportingIncident}
-        onReportIncident={handleDriverIncident}
-      />
-
-      {noticeMsg && (
-        <div className="text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
-          <span>{noticeMsg}</span>
-        </div>
-      )}
-
-      {errorMsg && (
-        <div className="bg-red-50 border border-red-200 text-red-800 text-xs p-3 rounded-xl flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
-          <span>{errorMsg}</span>
-        </div>
-      )}
-
-      <QrStickerCard
-        t={t}
-        routeCode={driverRouteCode}
-        plate={driverPlate}
-        busType={driverSession.bus.bus_type}
-      />
-    </>
-  );
+  return {
+    direction,
+    setDirection,
+    activeIncident,
+    isStartingShift,
+    isSharingShift,
+    wakeLockActive,
+    currentSpeed,
+    isReportingIncident,
+    noticeMsg,
+    errorMsg,
+    setErrorMsg,
+    setNoticeMsg,
+    startShift,
+    endShift,
+    reportIncident,
+  };
 }

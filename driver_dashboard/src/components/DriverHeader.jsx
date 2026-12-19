@@ -1,17 +1,32 @@
 import { Bus } from 'lucide-react';
 
-export default function DriverHeader({ t, isOnline, lang, onToggleLanguage }) {
+export default function DriverHeader({
+  t,
+  isOnline,
+  lang,
+  onToggleLanguage,
+  driverPlate,
+  isSharingShift,
+}) {
   return (
-    <header className="bg-white border-b border-slate-200 sticky top-0 z-20">
+    <header className="bg-white border-b border-slate-200 sticky top-0 z-20 shrink-0">
       <div className="max-w-lg mx-auto px-4 py-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
             <Bus className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-sm font-extrabold text-slate-900 truncate">
-              {t.brandName}
-            </h1>
+            <div className="flex items-center gap-1.5">
+              <h1 className="text-sm font-extrabold text-slate-900 truncate">
+                {driverPlate || t.brandName}
+              </h1>
+              {isSharingShift && (
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  {t.live}
+                </span>
+              )}
+            </div>
             <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
