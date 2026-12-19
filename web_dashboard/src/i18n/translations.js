@@ -55,6 +55,10 @@ export const translations = {
     startedNewBus: (id) => `Added ${id} to the live map`,
     crowdQuestion: 'How crowded is the bus?',
     crowdSaved: (label, id) => `Updated crowd to ${label} for ${id}`,
+    verifyingLocation: 'Verifying your GPS near the bus...',
+    gpsRequiredForVote: 'Allow location access to verify you are near the bus before voting.',
+    tooFarToVote: (dist, max) =>
+      `You are ${dist}m away from this bus. You must be within ${max}m to report crowd levels.`,
     crowd: {
       LOW: { label: 'Seats Free', sub: 'Plenty of seats' },
       MODERATE: { label: 'Standing', sub: 'Some standing room' },
@@ -118,6 +122,10 @@ export const translations = {
     startedNewBus: (id) => `${id} සිතියමට එක් කරන ලදී`,
     crowdQuestion: 'බස් එක ඇතුළේ තදබදය කොහොමද?',
     crowdSaved: (label, id) => `${id}: තදබදය "${label}" ලෙස යාවත්කාලීන විය`,
+    verifyingLocation: 'ඔබ බස් රථය අසල සිටීදැයි GPS මඟින් පරීක්ෂා කරමින්...',
+    gpsRequiredForVote: 'තදබදය වාර්තා කිරීමට ඔබ බස් රථය අසල සිටින බව තහවුරු කිරීමට GPS අවසර දෙන්න.',
+    tooFarToVote: (dist, max) =>
+      `ඔබ බස් රථයෙන් මීටර් ${dist}ක් දුරින් සිටී. Vote කිරීමට මීටර් ${max}ක් ඇතුළත සිටිය යුතුය.`,
     crowd: {
       LOW: { label: 'අඩුයි', sub: 'ආසන තිබේ' },
       MODERATE: { label: 'සාමාන්‍ය', sub: 'සිටගෙන යා හැක' },

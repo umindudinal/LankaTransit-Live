@@ -69,6 +69,7 @@ export default function CommuterCheckInPanel({
   const [currentSpeed, setCurrentSpeed] = useState(null);
   const [matchNotice, setMatchNotice] = useState('');
   const [selectedCrowd, setSelectedCrowd] = useState(null);
+  const [isVoting, setIsVoting] = useState(false);
   const [voteFeedback, setVoteFeedback] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -76,6 +77,7 @@ export default function CommuterCheckInPanel({
   const wakeLockRef = useRef(null);
   const checkedInTripRef = useRef(null);
   const lastPingSentAtRef = useRef(0);
+  const latestCoordsRef = useRef(null);
   const sessionIdRef = useRef(getCommuterSessionId());
 
   const matchedRouteFromQuery = initialRouteCode
@@ -187,6 +189,11 @@ export default function CommuterCheckInPanel({
         const speedKmh =
           speed !== null && speed > 0 ? Math.round(speed * 3.6 * 10) / 10 : 0;
 
+        latestCoordsRef.current = {
+          lat: latitude,
+          lng: longitude,
+          updatedAt: Date.now(),
+        };
         setCurrentSpeed(speedKmh);
 
         const now = Date.now();
@@ -247,6 +254,11 @@ export default function CommuterCheckInPanel({
           }
 
           setCurrentSpeed(speedKmh);
+          latestCoordsRef.current = {
+            lat: latitude,
+            lng: longitude,
+            updatedAt: Date.now(),
+          };
           lastPingSentAtRef.current = Date.now();
           await sendPingRequest(trip.id, latitude, longitude, speedKmh);
           await startLiveGpsWatch(trip.id);
@@ -286,25 +298,66 @@ export default function CommuterCheckInPanel({
     await startLiveGpsWatch(effectiveTripId);
   };
 
+  const getVoterCoords = () =>
+    new Promise((resolve, reject) => {
+      const cached = latestCoordsRef.current;
+      if (cached && Date.now() - cached.updatedAt <= 30000) {
+        resolve({ lat: cached.lat, lng: cached.lng });
+        return;
+      }
+
+      if (!('geolocation' in navigator)) {
+        reject(new Error(t.gpsRequiredForVote));
+        return;
+      }
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const coords = {
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+          };
+          latestCoordsRef.current = { ...coords, updatedAt: Date.now() };
+          resolve(coords);
+        },
+        () => reject(new Error(t.gpsRequiredForVote)),
+        { enableHighAccuracy: true, maximumAge: 15000, timeout: 8000 }
+      );
+    });
+
   const handleVoteCrowd = async (crowdLevel) => {
-    if (!effectiveTripId) return;
+    if (!effectiveTripId || isVoting) return;
     setErrorMsg('');
-    setSelectedCrowd(crowdLevel);
+    setVoteFeedback('');
+    setIsVoting(true);
     const label = t.crowd[crowdLevel]?.label || crowdLevel;
 
     try {
+      const { lat, lng } = await getVoterCoords();
       const res = await axios.post(
         `${API_BASE_URL}/api/trips/${effectiveTripId}/vote`,
         {
           crowdLevel,
           sessionId: sessionIdRef.current,
+          lat,
+          lng,
         }
       );
+      setSelectedCrowd(crowdLevel);
       onCrowdUpdated?.(effectiveTripId, res.data.crowdStatus || crowdLevel);
       setVoteFeedback(t.crowdSaved(label, activeTrip?.vehicle_identifier || 'bus'));
       setTimeout(() => setVoteFeedback(''), 3500);
     } catch (err) {
-      setErrorMsg(err.response?.data?.error || err.message);
+      const data = err.response?.data;
+      if (data?.code === 'TOO_FAR_FROM_BUS') {
+        setErrorMsg(t.tooFarToVote(data.distanceMeters, data.maxDistanceMeters || 500));
+      } else if (data?.code === 'LOCATION_REQUIRED') {
+        setErrorMsg(t.gpsRequiredForVote);
+      } else {
+        setErrorMsg(data?.error || err.message);
+      }
+    } finally {
+      setIsVoting(false);
     }
   };
 
@@ -535,7 +588,7 @@ export default function CommuterCheckInPanel({
               <button
                 key={opt.level}
                 type="button"
-                disabled={!effectiveTripId}
+                disabled={!effectiveTripId || isVoting}
                 onClick={() => handleVoteCrowd(opt.level)}
                 className={`p-3 rounded-xl border text-left transition disabled:opacity-45 ${
                   isSelected ? opt.active : opt.idle
@@ -557,6 +610,10 @@ export default function CommuterCheckInPanel({
             );
           })}
         </div>
+
+        {isVoting && (
+          <p className="text-[11px] font-medium text-blue-700">{t.verifyingLocation}</p>
+        )}
 
         {voteFeedback && (
           <div className="text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl flex items-center gap-2">

@@ -1,10 +1,20 @@
+const geolib = require('geolib');
 const supabase = require('../config/supabase');
 const { recordAndAggregateTelemetry } = require('./telemetryAggregator');
 const { calculateNextStationETA } = require('./etaCalculator');
 const { getTripDirection } = require('./directionHelper');
 
 const VALID_CROWD_LEVELS = new Set(['LOW', 'MODERATE', 'HIGH', 'PACKED']);
+const MAX_VOTE_PROXIMITY_METERS = 500;
 const tripMetaCache = new Map();
+
+function createValidationError(message, statusCode, code, extra = {}) {
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  err.code = code;
+  Object.assign(err, extra);
+  return err;
+}
 
 async function getTripMeta(tripId) {
   const cached = tripMetaCache.get(tripId);
@@ -71,23 +81,88 @@ async function processTelemetryPing({ tripId, sessionId, lat, lng, speed = 0 }) 
   };
 }
 
-async function processCrowdVote({ tripId, sessionId, crowdLevel }) {
+async function processCrowdVote({ tripId, sessionId, crowdLevel, lat, lng }) {
   const normalizedLevel = String(crowdLevel || '').toUpperCase();
   if (!VALID_CROWD_LEVELS.has(normalizedLevel)) {
-    throw new Error('Invalid crowdLevel. Expected LOW, MODERATE, HIGH, or PACKED.');
+    throw createValidationError(
+      'Invalid crowdLevel. Expected LOW, MODERATE, HIGH, or PACKED.',
+      400,
+      'INVALID_CROWD_LEVEL'
+    );
   }
 
-  const { error: insertError } = await supabase.from('crowd_votes').insert({
-    trip_id: tripId,
-    user_session_id: sessionId || 'web',
-    crowd_level: normalizedLevel,
-  });
-
-  if (insertError) {
-    throw new Error(insertError.message);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    throw createValidationError(
+      'Live GPS location is required to verify you are near the bus.',
+      400,
+      'LOCATION_REQUIRED'
+    );
   }
 
+  const { data: tripRow, error: tripErr } = await supabase
+    .from('active_trips')
+    .select('id, status, current_lat, current_lng')
+    .eq('id', tripId)
+    .maybeSingle();
+
+  if (tripErr) {
+    throw new Error(tripErr.message);
+  }
+  if (!tripRow || tripRow.status !== 'ACTIVE') {
+    throw createValidationError(
+      'This bus trip is no longer active.',
+      404,
+      'TRIP_NOT_ACTIVE'
+    );
+  }
+
+  let distanceMeters = null;
+  if (tripRow.current_lat != null && tripRow.current_lng != null) {
+    distanceMeters = geolib.getDistance(
+      { latitude: lat, longitude: lng },
+      { latitude: tripRow.current_lat, longitude: tripRow.current_lng }
+    );
+
+    if (distanceMeters > MAX_VOTE_PROXIMITY_METERS) {
+      throw createValidationError(
+        `You are ${distanceMeters}m away from this bus. You must be within ${MAX_VOTE_PROXIMITY_METERS}m to vote.`,
+        403,
+        'TOO_FAR_FROM_BUS',
+        { distanceMeters, maxDistanceMeters: MAX_VOTE_PROXIMITY_METERS }
+      );
+    }
+  }
+
+  const safeSession = sessionId || 'web';
+  const nowIso = new Date().toISOString();
   const fifteenMinsAgo = new Date(Date.now() - 15 * 60000).toISOString();
+
+  // One active vote per session per trip in the 15-min window (prevents spam, allows updates)
+  const { data: existingSessionVote } = await supabase
+    .from('crowd_votes')
+    .select('id')
+    .eq('trip_id', tripId)
+    .eq('user_session_id', safeSession)
+    .gte('voted_at', fifteenMinsAgo)
+    .order('voted_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (existingSessionVote?.id) {
+    const { error: updateVoteErr } = await supabase
+      .from('crowd_votes')
+      .update({ crowd_level: normalizedLevel, voted_at: nowIso })
+      .eq('id', existingSessionVote.id);
+    if (updateVoteErr) throw new Error(updateVoteErr.message);
+  } else {
+    const { error: insertError } = await supabase.from('crowd_votes').insert({
+      trip_id: tripId,
+      user_session_id: safeSession,
+      crowd_level: normalizedLevel,
+    });
+    if (insertError) throw new Error(insertError.message);
+  }
+
   const { data: recentVotes } = await supabase
     .from('crowd_votes')
     .select('crowd_level')
@@ -114,11 +189,13 @@ async function processCrowdVote({ tripId, sessionId, crowdLevel }) {
   return {
     tripId,
     crowdStatus: dominantCrowd,
+    distanceMeters,
   };
 }
 
 module.exports = {
   VALID_CROWD_LEVELS,
+  MAX_VOTE_PROXIMITY_METERS,
   processTelemetryPing,
   processCrowdVote,
 };

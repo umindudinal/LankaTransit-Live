@@ -34,15 +34,22 @@ module.exports = (io) => {
       }
     });
 
-    socket.on('vote_crowd', async ({ tripId, crowdLevel }) => {
+    socket.on('vote_crowd', async ({ tripId, crowdLevel, lat, lng }) => {
       try {
         const result = await processCrowdVote({
           tripId,
           sessionId: socket.id,
           crowdLevel,
+          lat,
+          lng,
         });
         io.to(`trip_${tripId}`).emit('crowd_update', result);
       } catch (err) {
+        socket.emit('vote_error', {
+          error: err.message,
+          code: err.code,
+          distanceMeters: err.distanceMeters,
+        });
         console.error('❌ Crowd Vote Error:', err.message);
       }
     });

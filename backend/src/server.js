@@ -98,23 +98,30 @@ app.post('/api/trips/:tripId/ping', async (req, res) => {
   }
 });
 
-// REST crowd vote endpoint (Vercel serverless compatible)
+// REST crowd vote endpoint (Vercel serverless compatible, 500m GPS proximity validated)
 app.post('/api/trips/:tripId/vote', async (req, res) => {
   try {
     const { tripId } = req.params;
-    const { crowdLevel, sessionId } = req.body || {};
+    const { crowdLevel, sessionId, lat, lng } = req.body || {};
 
     const result = await processCrowdVote({
       tripId,
       sessionId,
       crowdLevel,
+      lat,
+      lng,
     });
 
     io?.to(`trip_${tripId}`).emit('crowd_update', result);
     res.json(result);
   } catch (err) {
-    const status = err.message.startsWith('Invalid crowdLevel') ? 400 : 500;
-    res.status(status).json({ error: err.message });
+    const status = err.statusCode || 500;
+    res.status(status).json({
+      error: err.message,
+      code: err.code,
+      distanceMeters: err.distanceMeters,
+      maxDistanceMeters: err.maxDistanceMeters,
+    });
   }
 });
 
