@@ -77,6 +77,7 @@ export default function App() {
   const { canInstall, isIosSafariHint, promptInstall } = usePwaInstall();
 
   const [driverSession, setDriverSession] = useState(() => readDriverSession());
+  const [allowSelfRegister, setAllowSelfRegister] = useState(true);
   const [authTab, setAuthTab] = useState('register'); // 'register' | 'login'
 
   // Registration / Login states
@@ -123,6 +124,16 @@ export default function App() {
       .catch(() => {
         if (active) setErrorMsg(t.routesLoadingError);
       });
+
+    axios
+      .get(`${API_BASE_URL}/api/drivers/config`)
+      .then((res) => {
+        if (!active) return;
+        const allowed = res.data?.allowSelfRegister !== false;
+        setAllowSelfRegister(allowed);
+        if (!allowed) setAuthTab('login');
+      })
+      .catch(() => {});
 
     return () => {
       active = false;
@@ -607,36 +618,42 @@ export default function App() {
 
         {!driverSession ? (
           <>
-            <div className="grid grid-cols-2 gap-1 bg-slate-200/70 p-1 rounded-xl">
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthTab('register');
-                  setErrorMsg('');
-                }}
-                className={`py-2 px-3 rounded-lg text-xs font-bold transition ${
-                  authTab === 'register'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {t.driverAuthRegisterTab}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthTab('login');
-                  setErrorMsg('');
-                }}
-                className={`py-2 px-3 rounded-lg text-xs font-bold transition ${
-                  authTab === 'login'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {t.driverAuthLoginTab}
-              </button>
-            </div>
+            {allowSelfRegister ? (
+              <div className="grid grid-cols-2 gap-1 bg-slate-200/70 p-1 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthTab('register');
+                    setErrorMsg('');
+                  }}
+                  className={`py-2 px-3 rounded-lg text-xs font-bold transition ${
+                    authTab === 'register'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {t.driverAuthRegisterTab}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthTab('login');
+                    setErrorMsg('');
+                  }}
+                  className={`py-2 px-3 rounded-lg text-xs font-bold transition ${
+                    authTab === 'login'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {t.driverAuthLoginTab}
+                </button>
+              </div>
+            ) : (
+              <div className="bg-slate-100 border border-slate-200 text-slate-700 text-xs font-medium px-3.5 py-2.5 rounded-xl">
+                {t.driverSelfRegisterDisabled}
+              </div>
+            )}
 
             <form
               onSubmit={authTab === 'register' ? handleRegister : handleLogin}

@@ -116,6 +116,10 @@ function isMissingDriverTripColumnError(err) {
   );
 }
 
+function isDriverSelfRegisterEnabled() {
+  return String(process.env.ALLOW_DRIVER_SELF_REGISTER ?? 'true').toLowerCase() !== 'false';
+}
+
 async function registerDriverBus({
   vehicleIdentifier,
   routeId,
@@ -123,7 +127,15 @@ async function registerDriverBus({
   driverName,
   contactPhone,
   pin,
+  autoVerify = false,
 }) {
+  if (!autoVerify && !isDriverSelfRegisterEnabled()) {
+    throw createDriverError(
+      'Driver self-registration is disabled. Contact an administrator to register your bus.',
+      403,
+      'SELF_REGISTER_DISABLED'
+    );
+  }
   const plate = normalizePlate(vehicleIdentifier);
   if (!isValidPlate(plate)) {
     throw createDriverError(
@@ -180,14 +192,14 @@ async function registerDriverBus({
       driver_name: cleanName,
       contact_phone: cleanPhone,
       pin_hash: hashPin(pin),
-      is_verified: false,
+      is_verified: Boolean(autoVerify),
     })
     .select('*, routes(route_code, name, transit_type, origin, destination)')
     .single();
 
   if (insertErr) throw new Error(insertErr.message);
 
-  return { bus: sanitizeBusPublic(created), pendingApproval: true };
+  return { bus: sanitizeBusPublic(created), pendingApproval: !autoVerify };
 }
 
 async function loginDriverBus({ vehicleIdentifier, pin }) {
@@ -345,6 +357,7 @@ module.exports = {
   normalizePlate,
   isValidPin,
   validateStrongPin,
+  isDriverSelfRegisterEnabled,
   hashPin,
   verifyPin,
   registerDriverBus,

@@ -40,6 +40,8 @@ export const translations = {
       'Choose a stronger PIN (avoid 1234, 0000, repeated digits, or plate digits).',
     driverLockedOut: (mins) =>
       `Too many wrong PIN attempts. Try again in ${mins} min.`,
+    driverSelfRegisterDisabled:
+      'New buses are added by the Admin. Sign in below using your registered bus plate and PIN.',
     driverShiftCardTitle: 'Shift Tracking & Alerts',
     driverStartShiftCta: 'Start Verified Trip',
     driverStartingShift: 'Starting shift...',
@@ -104,6 +106,8 @@ export const translations = {
       'වඩා ආරක්ෂිත PIN එකක් තෝරන්න (1234, 0000, හෝ බස් අංකයම භාවිතා නොකරන්න).',
     driverLockedOut: (mins) =>
       `වැරදි PIN වාර ගණන වැඩියි. විනාඩි ${mins}කින් නැවත උත්සාහ කරන්න.`,
+    driverSelfRegisterDisabled:
+      'නව බස් රථ ලියාපදිංචිය Admin හරහා සිදු කෙරේ. ඔබගේ බස් අංකය සහ PIN එකෙන් පහතින් ඇතුළු වන්න.',
     driverShiftCardTitle: 'ගමන් පාලනය හා දැනුම්දීම්',
     driverStartShiftCta: 'Verified ගමන අරඹන්න',
     driverStartingShift: 'ගමන ආරම්භ කරමින්...',

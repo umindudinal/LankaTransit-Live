@@ -30,6 +30,7 @@ const {
 const { findRoutesBetweenStops } = require('./services/routeFinderService');
 const { fetchRouteCrowdTrends } = require('./services/crowdPredictionService');
 const {
+  isDriverSelfRegisterEnabled,
   registerDriverBus,
   loginDriverBus,
   startDriverShift,
@@ -38,6 +39,7 @@ const {
 const {
   verifyAdminSecret,
   getAdminOverview,
+  createVerifiedBusByAdmin,
   setBusVerificationStatus,
   deleteRegisteredBus,
   forceEndTrip,
@@ -65,6 +67,10 @@ app.get('/health', (req, res) => {
 });
 
 // Driver Bus Registration & Shift Endpoints
+app.get('/api/drivers/config', (req, res) => {
+  res.json({ allowSelfRegister: isDriverSelfRegisterEnabled() });
+});
+
 app.post('/api/drivers/register', async (req, res) => {
   try {
     const result = await registerDriverBus(req.body || {});
@@ -120,6 +126,15 @@ app.get('/api/admin/overview', verifyAdminSecret, async (req, res) => {
     res.json(data);
   } catch (err) {
     res.status(err.statusCode || 500).json({ error: err.message });
+  }
+});
+
+app.post('/api/admin/buses', verifyAdminSecret, async (req, res) => {
+  try {
+    const result = await createVerifiedBusByAdmin(req.body || {});
+    res.status(201).json(result);
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ error: err.message, code: err.code });
   }
 });
 

@@ -3,6 +3,7 @@ const supabase = require('../config/supabase');
 const { enrichTripWithDirection } = require('./directionHelper');
 const { purgePingsForTrips } = require('./telemetryAggregator');
 const { encodeIncidentTag, setCachedTripIncident } = require('./incidentHelper');
+const { registerDriverBus } = require('./driverService');
 
 const ADMIN_MAX_FAILURES = 5;
 const ADMIN_LOCKOUT_MS = 15 * 60 * 1000;
@@ -64,7 +65,7 @@ function verifyAdminSecret(req, res, next) {
 async function getAdminOverview() {
   const since24hIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
-  const [busesRes, tripsRes, votesCountRes] = await Promise.all([
+  const [busesRes, tripsRes, votesCountRes, routesRes] = await Promise.all([
     supabase
       .from('registered_buses')
       .select('*, routes(route_code, name, origin, destination)')
@@ -78,10 +79,15 @@ async function getAdminOverview() {
       .from('crowd_votes')
       .select('id', { count: 'exact', head: true })
       .gte('voted_at', since24hIso),
+    supabase
+      .from('routes')
+      .select('id, route_code, name, origin, destination')
+      .order('route_code', { ascending: true }),
   ]);
 
   if (busesRes.error) throw new Error(busesRes.error.message);
   if (tripsRes.error) throw new Error(tripsRes.error.message);
+  if (routesRes.error) throw new Error(routesRes.error.message);
 
   const buses = (busesRes.data || []).map(({ pin_hash: _ignored, ...rest }) => rest);
   const activeTrips = (tripsRes.data || []).map(enrichTripWithDirection);
@@ -98,7 +104,12 @@ async function getAdminOverview() {
     },
     buses,
     activeTrips,
+    routes: routesRes.data || [],
   };
+}
+
+async function createVerifiedBusByAdmin(payload) {
+  return registerDriverBus({ ...payload, autoVerify: true });
 }
 
 async function setBusVerificationStatus(busId, isVerified) {
@@ -201,6 +212,7 @@ async function clearTripIncidentAdmin(tripId) {
 module.exports = {
   verifyAdminSecret,
   getAdminOverview,
+  createVerifiedBusByAdmin,
   setBusVerificationStatus,
   deleteRegisteredBus,
   forceEndTrip,

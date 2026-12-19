@@ -10,12 +10,14 @@ import {
   KeyRound,
   LogOut,
   Phone,
+  Plus,
   RefreshCw,
   Search,
   Shield,
   ShieldOff,
   Trash2,
   Users,
+  X,
   XCircle,
 } from 'lucide-react';
 import { API_BASE_URL } from './config';
@@ -49,6 +51,20 @@ const BUS_TYPE_LABELS = {
   EXPRESS: 'Express',
 };
 
+const BUS_TYPE_OPTIONS = ['NORMAL', 'SEMI_LUXURY', 'AC', 'EXPRESS'];
+
+function generateStrongPin() {
+  const arr = new Uint32Array(1);
+  for (let i = 0; i < 20; i++) {
+    crypto.getRandomValues(arr);
+    const pin = String(1000 + (arr[0] % 9000));
+    if (!/^(\d)\1+$/.test(pin) && pin !== '1234' && pin !== '4321') {
+      return pin;
+    }
+  }
+  return '8392';
+}
+
 export default function App() {
   const [adminSecret, setAdminSecret] = useState(() => readStoredSecret());
   const [passkeyInput, setPasskeyInput] = useState('');
@@ -62,6 +78,16 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [busyId, setBusyId] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState('');
+
+  // Admin manual bus creation form state
+  const [showAddBus, setShowAddBus] = useState(false);
+  const [newPlate, setNewPlate] = useState('');
+  const [newRouteId, setNewRouteId] = useState('');
+  const [newBusType, setNewBusType] = useState('NORMAL');
+  const [newDriverName, setNewDriverName] = useState('');
+  const [newPhone, setNewPhone] = useState('');
+  const [newPin, setNewPin] = useState('');
+  const [creatingBus, setCreatingBus] = useState(false);
 
   const fetchOverview = useCallback(async (secretToUse) => {
     const token = secretToUse ?? adminSecret;
@@ -210,6 +236,45 @@ export default function App() {
       setErrorMsg(err.response?.data?.error || err.message);
     } finally {
       setBusyId('');
+    }
+  };
+
+  const routesList = overview?.routes || [];
+  const effectiveNewRouteId =
+    newRouteId && routesList.some((r) => r.id === newRouteId)
+      ? newRouteId
+      : routesList[0]?.id || '';
+
+  const handleCreateVerifiedBus = async (e) => {
+    e.preventDefault();
+    setCreatingBus(true);
+    setErrorMsg('');
+    try {
+      const res = await axios.post(
+        `${API_BASE_URL}/api/admin/buses`,
+        {
+          vehicleIdentifier: newPlate,
+          routeId: effectiveNewRouteId,
+          busType: newBusType,
+          driverName: newDriverName,
+          contactPhone: newPhone,
+          pin: newPin,
+        },
+        { headers: { 'x-admin-secret': adminSecret } }
+      );
+      notifyAction(
+        `Added & verified ${res.data.bus.vehicle_identifier} (PIN: ${newPin})`
+      );
+      setNewPlate('');
+      setNewDriverName('');
+      setNewPhone('');
+      setNewPin('');
+      setShowAddBus(false);
+      await fetchOverview(adminSecret);
+    } catch (err) {
+      setErrorMsg(err.response?.data?.error || err.message);
+    } finally {
+      setCreatingBus(false);
     }
   };
 
@@ -407,7 +472,7 @@ export default function App() {
 
         {activeTab === 'buses' ? (
           <div className="flex flex-col gap-3">
-            <div className="flex flex-col sm:flex-row gap-2.5 justify-between">
+            <div className="flex flex-col sm:flex-row gap-2.5 justify-between sm:items-center">
               <div className="inline-flex bg-white border border-slate-200 p-1 rounded-xl gap-1 w-fit">
                 {(['ALL', 'PENDING', 'VERIFIED']).map((key) => (
                   <button
@@ -429,17 +494,156 @@ export default function App() {
                 ))}
               </div>
 
-              <div className="relative flex items-center sm:w-72">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search plate, driver, route..."
-                  className="w-full min-h-10 bg-white border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
-                />
+              <div className="flex items-center gap-2">
+                <div className="relative flex items-center flex-1 sm:w-64">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search plate, driver, route..."
+                    className="w-full min-h-10 bg-white border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAddBus((prev) => !prev)}
+                  className="min-h-10 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition"
+                >
+                  {showAddBus ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                  <span>{showAddBus ? 'Close' : 'Add Verified Bus'}</span>
+                </button>
               </div>
             </div>
+
+            {showAddBus && (
+              <form
+                onSubmit={handleCreateVerifiedBus}
+                className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col gap-3"
+              >
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xs font-extrabold text-slate-900">
+                    Add & Verify New Bus Directly
+                  </h2>
+                  <span className="text-[11px] text-emerald-700 font-semibold">
+                    Immediately Verified
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Plate Number
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={newPlate}
+                      onChange={(e) => setNewPlate(e.target.value)}
+                      placeholder="WP NB-4521"
+                      className="w-full min-h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold uppercase text-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Route
+                    </label>
+                    <select
+                      value={effectiveNewRouteId}
+                      onChange={(e) => setNewRouteId(e.target.value)}
+                      className="w-full min-h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900"
+                    >
+                      {routesList.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.route_code} — {r.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Bus Service Type
+                    </label>
+                    <select
+                      value={newBusType}
+                      onChange={(e) => setNewBusType(e.target.value)}
+                      className="w-full min-h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900"
+                    >
+                      {BUS_TYPE_OPTIONS.map((bt) => (
+                        <option key={bt} value={bt}>
+                          {BUS_TYPE_LABELS[bt]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Driver Name
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={newDriverName}
+                      onChange={(e) => setNewDriverName(e.target.value)}
+                      placeholder="Kamal Perera"
+                      className="w-full min-h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Phone Number
+                    </label>
+                    <input
+                      type="tel"
+                      required
+                      value={newPhone}
+                      onChange={(e) => setNewPhone(e.target.value)}
+                      placeholder="0771234567"
+                      className="w-full min-h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-[11px] font-semibold text-slate-600">
+                        4–6 Digit PIN
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setNewPin(generateStrongPin())}
+                        className="text-[10px] font-bold text-slate-700 hover:text-slate-900 underline"
+                      >
+                        Generate PIN
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      required
+                      minLength={4}
+                      maxLength={6}
+                      value={newPin}
+                      onChange={(e) => setNewPin(e.target.value)}
+                      placeholder="e.g. 8392"
+                      className="w-full min-h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold tracking-widest text-slate-900"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={creatingBus}
+                    className="min-h-10 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition disabled:opacity-60"
+                  >
+                    <BadgeCheck className="w-4 h-4" />
+                    <span>{creatingBus ? 'Adding...' : 'Save & Verify Bus'}</span>
+                  </button>
+                </div>
+              </form>
+            )}
 
             {filteredBuses.length === 0 ? (
               <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500">

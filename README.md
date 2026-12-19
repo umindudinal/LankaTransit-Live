@@ -315,11 +315,13 @@ npm run preview
 | `POST` | `/api/trips/:tripId/vote` | Submit cabin crowd vote (`LOW`, `MODERATE`, `HIGH`, `PACKED`) with 500m GPS proximity check and 15-min rate limit |
 | `POST` | `/api/trips/:tripId/incident` | Report or clear `HEAVY_TRAFFIC` / `BREAKDOWN` / `CLEAR` alert (500m GPS proximity verified) |
 | `POST` | `/api/trips/:tripId/checkout` | Remove commuter session from active trip telemetry |
+| `GET` | `/api/drivers/config` | Return driver onboarding config (`{ allowSelfRegister }`) |
 | `POST` | `/api/drivers/register` | Register a bus plate (`WP NB-4521`), route, service tier, and hashed PIN |
 | `POST` | `/api/drivers/login` | Authenticate driver/conductor using bus plate and PIN |
 | `POST` | `/api/drivers/start-trip` | Start a verified driver shift trip with live GPS (`OUTBOUND` \| `INBOUND`) |
 | `POST` | `/api/drivers/end-trip` | End the active driver shift trip and clear pings |
-| `GET` | `/api/admin/overview` | Fetch admin KPIs, registered buses, and active trips (`x-admin-secret` required) |
+| `GET` | `/api/admin/overview` | Fetch admin KPIs, routes, registered buses, and active trips (`x-admin-secret` required) |
+| `POST` | `/api/admin/buses` | Directly add and verify a new bus (`x-admin-secret` required) |
 | `POST` | `/api/admin/buses/:busId/verify` | Approve (`isVerified: true`) or revoke a registered bus (`x-admin-secret` required) |
 | `DELETE` | `/api/admin/buses/:busId` | Delete/reject a registered bus (`x-admin-secret` required) |
 | `POST` | `/api/admin/trips/:tripId/end` | Force-end an active trip (`x-admin-secret` required) |
