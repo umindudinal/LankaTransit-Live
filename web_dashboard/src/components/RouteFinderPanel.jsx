@@ -14,6 +14,179 @@ import {
 import { API_BASE_URL } from '../config';
 import { getDistanceMeters } from '../utils/geo';
 
+const MAX_TRANSFER_WALK_METERS = 350;
+
+function normalizeText(value) {
+  return String(value || '').trim().toLowerCase();
+}
+
+function stationMatches(name, queryNorm) {
+  const n = normalizeText(name);
+  return Boolean(queryNorm) && (n === queryNorm || n.includes(queryNorm));
+}
+
+function matchRank(name, queryNorm) {
+  const n = normalizeText(name);
+  if (n === queryNorm) return 0;
+  if (n.startsWith(queryNorm)) return 1;
+  return 2;
+}
+
+function countLiveForRoute(trips, routeId, direction) {
+  return trips.filter(
+    (tr) => tr.route_id === routeId && (tr.direction || 'OUTBOUND') === direction
+  ).length;
+}
+
+function computeClientRouteFallback({
+  routes,
+  stationsByRoute,
+  trips,
+  origin,
+  destination,
+}) {
+  const origNorm = normalizeText(origin);
+  const destNorm = normalizeText(destination);
+  const direct = [];
+  const originLegs = [];
+  const destLegs = [];
+
+  for (const route of routes) {
+    const stations = [...(stationsByRoute[route.id]?.stations || [])].sort(
+      (a, b) => a.sequence_order - b.sequence_order
+    );
+    if (stations.length < 2) continue;
+
+    const origIdxList = [];
+    const destIdxList = [];
+    stations.forEach((st, idx) => {
+      if (stationMatches(st.name, origNorm)) origIdxList.push(idx);
+      if (stationMatches(st.name, destNorm)) destIdxList.push(idx);
+    });
+
+    let bestDirect = null;
+    for (const oi of origIdxList) {
+      for (const di of destIdxList) {
+        if (oi === di) continue;
+        const stopCount = Math.abs(di - oi);
+        const score =
+          matchRank(stations[oi].name, origNorm) * 100 +
+          matchRank(stations[di].name, destNorm) * 100 +
+          stopCount;
+        if (!bestDirect || score < bestDirect.score) {
+          bestDirect = { oi, di, stopCount, score };
+        }
+      }
+    }
+
+    if (bestDirect) {
+      const direction = bestDirect.di > bestDirect.oi ? 'OUTBOUND' : 'INBOUND';
+      direct.push({
+        type: 'DIRECT',
+        route,
+        direction,
+        towards: direction === 'OUTBOUND' ? route.destination : route.origin,
+        originStop: stations[bestDirect.oi],
+        destinationStop: stations[bestDirect.di],
+        stopCount: bestDirect.stopCount,
+        liveBusCount: countLiveForRoute(trips, route.id, direction),
+      });
+    }
+
+    if (origIdxList.length > 0) {
+      origIdxList.sort(
+        (a, b) =>
+          matchRank(stations[a].name, origNorm) - matchRank(stations[b].name, origNorm)
+      );
+      originLegs.push({ route, stations, idx: origIdxList[0] });
+    }
+    if (destIdxList.length > 0) {
+      destIdxList.sort(
+        (a, b) =>
+          matchRank(stations[a].name, destNorm) - matchRank(stations[b].name, destNorm)
+      );
+      destLegs.push({ route, stations, idx: destIdxList[0] });
+    }
+  }
+
+  direct.sort((a, b) => b.liveBusCount - a.liveBusCount || a.stopCount - b.stopCount);
+  const directIds = new Set(direct.map((d) => d.route.id));
+  const transfers = [];
+
+  for (const legA of originLegs) {
+    if (directIds.has(legA.route.id)) continue;
+    for (const legB of destLegs) {
+      if (legA.route.id === legB.route.id || directIds.has(legB.route.id)) continue;
+      let best = null;
+
+      for (let i = 0; i < legA.stations.length; i++) {
+        if (i === legA.idx) continue;
+        const stA = legA.stations[i];
+        for (let j = 0; j < legB.stations.length; j++) {
+          if (j === legB.idx) continue;
+          const stB = legB.stations[j];
+          const exactName = normalizeText(stA.name) === normalizeText(stB.name);
+          let walkMeters = 0;
+          if (!exactName) {
+            if (
+              !Number.isFinite(stA.lat) ||
+              !Number.isFinite(stA.lng) ||
+              !Number.isFinite(stB.lat) ||
+              !Number.isFinite(stB.lng)
+            ) {
+              continue;
+            }
+            walkMeters = Math.round(getDistanceMeters(stA.lat, stA.lng, stB.lat, stB.lng));
+            if (walkMeters > MAX_TRANSFER_WALK_METERS) continue;
+          }
+          const totalStops = Math.abs(i - legA.idx) + Math.abs(legB.idx - j);
+          const score = totalStops + Math.round(walkMeters / 80);
+          if (!best || score < best.score) {
+            best = { i, j, stA, stB, totalStops, walkMeters, score };
+          }
+        }
+      }
+
+      if (best) {
+        const dirA = best.i > legA.idx ? 'OUTBOUND' : 'INBOUND';
+        const dirB = legB.idx > best.j ? 'OUTBOUND' : 'INBOUND';
+        const liveA = countLiveForRoute(trips, legA.route.id, dirA);
+        const liveB = countLiveForRoute(trips, legB.route.id, dirB);
+        transfers.push({
+          type: 'TRANSFER',
+          totalStops: best.totalStops,
+          walkMeters: best.walkMeters,
+          totalLiveBuses: liveA + liveB,
+          score: best.score,
+          legs: [
+            {
+              route: legA.route,
+              direction: dirA,
+              towards: dirA === 'OUTBOUND' ? legA.route.destination : legA.route.origin,
+              originStop: legA.stations[legA.idx],
+              destinationStop: best.stA,
+              stopCount: Math.abs(best.i - legA.idx),
+              liveBusCount: liveA,
+            },
+            {
+              route: legB.route,
+              direction: dirB,
+              towards: dirB === 'OUTBOUND' ? legB.route.destination : legB.route.origin,
+              originStop: best.stB,
+              destinationStop: legB.stations[legB.idx],
+              stopCount: Math.abs(legB.idx - best.j),
+              liveBusCount: liveB,
+            },
+          ],
+        });
+      }
+    }
+  }
+
+  transfers.sort((a, b) => b.totalLiveBuses - a.totalLiveBuses || a.score - b.score);
+  return { origin, destination, direct, transfers: transfers.slice(0, 4) };
+}
+
 function StopAutocompleteInput({
   label,
   placeholder,
@@ -159,6 +332,8 @@ function StopAutocompleteInput({
 }
 
 export default function RouteFinderPanel({
+  routes = [],
+  trips = [],
   allStations = [],
   stationsByRoute = {},
   routeColors,
@@ -256,9 +431,17 @@ export default function RouteFinderPanel({
         params: { origin: o, destination: d },
       });
       setResults(res.data);
-    } catch (err) {
-      setResults(null);
-      setErrorMsg(err.response?.data?.error || err.message);
+    } catch {
+      // Fallback to loaded route geometry/stations if backend endpoint is unavailable
+      setResults(
+        computeClientRouteFallback({
+          routes,
+          stationsByRoute,
+          trips,
+          origin: o,
+          destination: d,
+        })
+      );
     } finally {
       setSearching(false);
     }

@@ -1098,6 +1098,8 @@ export default function LiveMapPage() {
           />
         ) : activeTab === 'finder' ? (
           <RouteFinderPanel
+            routes={routes}
+            trips={trips}
             allStations={allStations}
             stationsByRoute={stationsByRoute}
             routeColors={routeColors}
@@ -1129,7 +1131,7 @@ export default function LiveMapPage() {
 
         <div
           className={`h-full w-full ${
-            activeTab === 'checkin' ? 'hidden lg:block' : 'block'
+            activeTab === 'radar' ? 'block' : 'hidden lg:block'
           }`}
         >
           <MapContainer
@@ -1326,6 +1328,8 @@ export default function LiveMapPage() {
         {activeTab === 'finder' && (
           <div className="lg:hidden h-full overflow-y-auto p-4 pb-10 bg-slate-50">
             <RouteFinderPanel
+              routes={routes}
+              trips={trips}
               allStations={allStations}
               stationsByRoute={stationsByRoute}
               routeColors={routeColors}
