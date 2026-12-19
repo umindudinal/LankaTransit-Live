@@ -70,7 +70,7 @@ flowchart LR
 - **Traffic & Breakdown Quick Alerts:** Commuters within **500m** can tap quick buttons to report **Heavy Traffic** (auto-expires after 20 min) or **Breakdown** (45 min) or clear resolved alerts, displaying warning badges on bus cards and map markers.
 - **Peak-Hour Crowd Prediction (`Trends`):** Aggregates historical `crowd_votes` by **Asia/Colombo (`UTC+05:30`)** local hour over the past 30 days to render an interactive hourly crowd trend chart and peak-hour insight per route & direction.
 - **Two-Way Direction Support (`OUTBOUND` / `INBOUND`):** Riders choose their destination direction when boarding, preventing opposite-direction buses from colliding during 250m proximity matching, while reversing stop sequences and ETA calculations dynamically.
-- **Driver Bus Registration, Verified Shifts & QR Sticker Generator (`?mode=driver`):** Drivers/conductors register their bus plate (`WP NB-4521`), route, bus type, phone, and strong 4–6 digit PIN (`scrypt`-hashed, rejecting weak/plate-matching PINs with 5-attempt lockout). Registrations start in **Pending Approval** until verified in the separate **Admin Dashboard**, then launch **Verified Bus** live GPS shifts (`POST /api/drivers/start-trip`) and generate printable **QR Stickers**.
+- **Standalone Installable Driver PWA (`driver_dashboard/`):** Dedicated mobile-first PWA for bus drivers and conductors (`manifest.webmanifest`, `sw.js`, Wake Lock) to register their bus plate (`WP NB-4521`), route, bus type, phone, and strong 4–6 digit PIN (`scrypt`-hashed with weak-PIN rejection and 5-attempt lockout). Registrations start in **Pending Approval** until verified in **Admin Dashboard**, then drivers launch **Verified Bus** live GPS shifts (`POST /api/drivers/start-trip`) and download/print **QR Stickers** linking passengers to the Commuter PWA (`VITE_COMMUTER_APP_URL`). With `DRIVER_ONLY_TRIPS=true` (default), commuters can only join live driver-started buses—preventing ghost/fake bus creation.
 - **Separate Admin Moderation Dashboard (`admin_dashboard/`):** Standalone React + Vite app protected by `ADMIN_SECRET` (`x-admin-secret` header with constant-time check and IP lockout) to approve/revoke/delete bus registrations, force-end stale/fake active trips, and clear incident alerts without exposing admin code in the commuter PWA bundle.
 - **QR Sticker Deep-Linking:** Opening the PWA with `?route=138&bus=WP-NB-4521&dir=INBOUND` opens the **Onboard** tab pre-filled for one-tap bus check-in.
 
@@ -193,7 +193,6 @@ Commuter Crowd Tracker/
         ├── components/
         │   ├── CommuterCheckInPanel.jsx
         │   ├── CrowdTrendModal.jsx     # Interactive hourly peak-crowd trend bar chart
-        │   ├── DriverPortalPanel.jsx   # Driver registration, shift GPS & QR sticker generator
         │   ├── RouteFinderPanel.jsx    # Bilingual Origin -> Destination bus finder
         │   └── StopSearchBar.jsx       # Instant bus-stop autocomplete search
         ├── hooks/
@@ -209,6 +208,17 @@ Commuter Crowd Tracker/
 │           ├── geo.js                  # Haversine & polyline distance utilities
 │           ├── session.js              # Persistent browser commuter session ID
 │           └── tripMeta.js             # Bus service type badges & relative last-updated formatting
+└── driver_dashboard/                   # Standalone Installable Driver PWA (deploy on Vercel)
+    ├── .env.example
+    ├── vercel.json
+    ├── package.json
+    ├── public/                         # manifest.webmanifest, sw.js & PWA icons
+    └── src/
+        ├── config.js                   # VITE_API_URL & VITE_COMMUTER_APP_URL
+        ├── main.jsx                    # Driver Service Worker registration
+        ├── hooks/usePwaInstall.js
+        ├── i18n/translations.js        # EN & Sinhala Driver UI strings
+        └── App.jsx                     # Bus registration, verified shift GPS & QR sticker generator
 └── admin_dashboard/                    # Standalone Admin Console (deploy as separate Vercel project)
     ├── .env.example
     ├── vercel.json

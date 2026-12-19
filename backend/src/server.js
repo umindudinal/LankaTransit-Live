@@ -190,7 +190,7 @@ app.post('/api/trips/board', async (req, res) => {
 
     res.status(result.created ? 201 : 200).json(result);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.statusCode || 500).json({ error: err.message, code: err.code });
   }
 });
 

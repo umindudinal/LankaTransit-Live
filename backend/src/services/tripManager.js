@@ -64,6 +64,7 @@ async function findOrCreateTrip({
   speed = 0,
   direction = 'OUTBOUND',
   busType = BUS_TYPES.NORMAL,
+  allowCreate,
 }) {
   const targetDirection = normalizeDirection(direction);
   const targetBusType = normalizeBusType(busType);
@@ -127,6 +128,20 @@ async function findOrCreateTrip({
       distanceMeters: minDistance,
       created: false,
     };
+  }
+
+  const driverOnlyMode =
+    String(process.env.DRIVER_ONLY_TRIPS ?? 'true').toLowerCase() !== 'false';
+  const canCreateNewTrip =
+    allowCreate !== undefined ? Boolean(allowCreate) : !driverOnlyMode;
+
+  if (!canCreateNewTrip) {
+    const err = new Error(
+      'No verified live bus found nearby. Drivers start trips from the Driver PWA — join an active bus instead.'
+    );
+    err.statusCode = 403;
+    err.code = 'DRIVER_TRIP_REQUIRED';
+    throw err;
   }
 
   const registeredMatch = await lookupRegisteredBus(normalizedInput);

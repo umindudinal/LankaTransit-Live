@@ -273,6 +273,7 @@ async function startDriverShift({
     speed,
     direction: targetDirection,
     busType: bus.bus_type,
+    allowCreate: true,
   });
 
   if (boardResult.trip?.id) {

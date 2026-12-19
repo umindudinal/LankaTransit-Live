@@ -444,7 +444,12 @@ export default function CommuterCheckInPanel({
             await startLiveGpsWatch(trip.id, effectiveRouteId);
           }
         } catch (err) {
-          setErrorMsg(err.response?.data?.error || err.message);
+          const data = err.response?.data;
+          if (data?.code === 'DRIVER_TRIP_REQUIRED') {
+            setErrorMsg(t.driverTripRequired);
+          } else {
+            setErrorMsg(data?.error || err.message);
+          }
         } finally {
           setIsBoarding(false);
         }

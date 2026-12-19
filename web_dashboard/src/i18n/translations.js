@@ -157,6 +157,7 @@ export const translations = {
     driverCheckStatus: 'Check Approval',
     driverWeakPin: 'Choose a stronger PIN (avoid 1234, 0000, repeated digits, or plate digits).',
     driverLockedOut: (mins) => `Too many wrong PIN attempts. Try again in ${mins} min.`,
+    driverTripRequired: 'No active verified bus found nearby. Select a running bus from Active Buses or scan the bus QR once the driver starts the trip.',
   },
   si: {
     brandName: 'LankaTransit',
@@ -316,5 +317,6 @@ export const translations = {
     driverCheckStatus: 'අනුමැතිය පරීක්ෂා කරන්න',
     driverWeakPin: 'වඩා ආරක්ෂිත PIN එකක් තෝරන්න (1234, 0000, හෝ බස් අංකයම භාවිතා නොකරන්න).',
     driverLockedOut: (mins) => `වැරදි PIN වාර ගණන වැඩියි. විනාඩි ${mins}කින් නැවත උත්සාහ කරන්න.`,
+    driverTripRequired: 'ළඟම සජීවී Verified බස් රථයක් හමු නොවීය. Driver ගමන ආරම්භ කළ පසු Active Buses වෙතින් හෝ බස් QR එකෙන් සම්බන්ධ වන්න.',
   },
 };
