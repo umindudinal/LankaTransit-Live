@@ -22,6 +22,7 @@ export default function AdminSidebar({
   activeSection,
   onSelectSection,
   stats,
+  adminUser,
   mobileOpen,
   onCloseMobile,
   onSignOut,
@@ -127,9 +128,20 @@ export default function AdminSidebar({
         })}
       </nav>
 
-      {/* Footer / Endpoint & Lock */}
+      {/* Footer / Admin Profile & Sign Out */}
       <div className="p-3.5 border-t border-slate-200 flex flex-col gap-2.5">
-        <div className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5">
+        {adminUser && (
+          <div className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+            <div className="text-xs font-extrabold text-slate-900 truncate">
+              {adminUser.fullName || 'Administrator'}
+            </div>
+            <div className="text-[11px] text-slate-500 truncate">
+              {adminUser.email}
+            </div>
+          </div>
+        )}
+
+        <div className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
           <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-slate-500">
             <span>Backend Server</span>
             <span className="inline-flex items-center gap-1 text-emerald-700">
@@ -148,7 +160,7 @@ export default function AdminSidebar({
           className="w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center gap-2 transition"
         >
           <LogOut className="w-3.5 h-3.5" />
-          <span>Lock Console</span>
+          <span>Sign Out</span>
         </button>
       </div>
     </div>

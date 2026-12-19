@@ -38,6 +38,9 @@ const {
 } = require('./services/driverService');
 const {
   verifyAdminSecret,
+  getAdminAuthStatus,
+  registerFirstAdmin,
+  loginAdmin,
   getAdminOverview,
   createVerifiedBusByAdmin,
   setBusVerificationStatus,
@@ -51,7 +54,7 @@ app.use(
   cors({
     origin: '*',
     methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'x-admin-secret'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-admin-secret'],
   })
 );
 app.use(express.json());
@@ -119,7 +122,40 @@ app.post('/api/drivers/end-trip', async (req, res) => {
   }
 });
 
-// Protected Admin Endpoints (require x-admin-secret header matching ADMIN_SECRET)
+// Admin Email/Password Authentication & First-Admin Bootstrap
+app.get('/api/admin/auth/status', async (req, res) => {
+  try {
+    const status = await getAdminAuthStatus();
+    res.json(status);
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ error: err.message, code: err.code });
+  }
+});
+
+app.post('/api/admin/auth/register', async (req, res) => {
+  try {
+    const result = await registerFirstAdmin(req.body || {});
+    res.status(201).json(result);
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ error: err.message, code: err.code });
+  }
+});
+
+app.post('/api/admin/auth/login', async (req, res) => {
+  try {
+    const clientIp =
+      req.headers['x-forwarded-for']?.split(',')[0]?.trim() ||
+      req.ip ||
+      req.socket?.remoteAddress ||
+      'unknown';
+    const result = await loginAdmin(req.body || {}, clientIp);
+    res.json(result);
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ error: err.message, code: err.code });
+  }
+});
+
+// Protected Admin Endpoints (require Bearer token or x-admin-secret)
 app.get('/api/admin/overview', verifyAdminSecret, async (req, res) => {
   try {
     const data = await getAdminOverview();

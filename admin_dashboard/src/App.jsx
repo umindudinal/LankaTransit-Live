@@ -17,12 +17,15 @@ import {
   forceEndAdminTrip,
   verifyAdminBus,
 } from './services/adminApi';
-import { readStoredSecret, writeStoredSecret } from './utils/adminHelpers';
+import {
+  readStoredAdminSession,
+  writeStoredAdminSession,
+} from './utils/adminHelpers';
 
 const AUTO_REFRESH_MS = 15000;
 
 export default function App() {
-  const [adminSecret, setAdminSecret] = useState(() => readStoredSecret());
+  const [adminSession, setAdminSession] = useState(() => readStoredAdminSession());
   const [overview, setOverview] = useState(null);
   const [loading, setLoading] = useState(false);
   const [creatingBus, setCreatingBus] = useState(false);
@@ -30,7 +33,7 @@ export default function App() {
   const [errorMsg, setErrorMsg] = useState('');
   const [actionNotice, setActionNotice] = useState('');
 
-  const [activeSection, setActiveSection] = useState('overview'); // 'overview' | 'map' | 'fleet' | 'trips' | 'routes'
+  const [activeSection, setActiveSection] = useState('overview');
   const [busFilter, setBusFilter] = useState('ALL');
   const [routeFilter, setRouteFilter] = useState('ALL');
   const [mapRouteFilter, setMapRouteFilter] = useState('ALL');
@@ -38,6 +41,8 @@ export default function App() {
   const [addBusModalOpen, setAddBusModalOpen] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [lastSyncedTime, setLastSyncedTime] = useState('');
+
+  const adminToken = adminSession?.token || '';
 
   const notifyAction = (msg) => {
     setActionNotice(msg);
@@ -52,8 +57,8 @@ export default function App() {
     });
 
   const fetchOverview = useCallback(
-    async (secretToUse, silent = false) => {
-      const token = secretToUse ?? adminSecret;
+    async (tokenToUse, silent = false) => {
+      const token = tokenToUse ?? adminToken;
       if (!token) return;
       if (!silent) setLoading(true);
       setErrorMsg('');
@@ -61,14 +66,12 @@ export default function App() {
       try {
         const data = await fetchAdminOverview(token);
         setOverview(data);
-        writeStoredSecret(token);
-        setAdminSecret(token);
         setLastSyncedTime(formatSyncClock());
       } catch (err) {
         const status = err.response?.status;
         if (status === 401 || status === 429) {
-          writeStoredSecret('');
-          setAdminSecret('');
+          writeStoredAdminSession(null);
+          setAdminSession(null);
           setOverview(null);
         }
         setErrorMsg(err.response?.data?.error || err.message);
@@ -76,14 +79,14 @@ export default function App() {
         if (!silent) setLoading(false);
       }
     },
-    [adminSecret]
+    [adminToken]
   );
 
   useEffect(() => {
-    if (!adminSecret || overview) return undefined;
+    if (!adminToken || overview) return undefined;
     let active = true;
 
-    fetchAdminOverview(adminSecret)
+    fetchAdminOverview(adminToken)
       .then((data) => {
         if (!active) return;
         setOverview(data);
@@ -93,8 +96,8 @@ export default function App() {
         if (!active) return;
         const status = err.response?.status;
         if (status === 401 || status === 429) {
-          writeStoredSecret('');
-          setAdminSecret('');
+          writeStoredAdminSession(null);
+          setAdminSession(null);
           setOverview(null);
         }
         setErrorMsg(err.response?.data?.error || err.message);
@@ -103,19 +106,26 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [adminSecret, overview]);
+  }, [adminToken, overview]);
 
   useEffect(() => {
-    if (!adminSecret || !overview || !autoRefresh) return undefined;
+    if (!adminToken || !overview || !autoRefresh) return undefined;
     const timer = setInterval(() => {
-      fetchOverview(adminSecret, true);
+      fetchOverview(adminToken, true);
     }, AUTO_REFRESH_MS);
     return () => clearInterval(timer);
-  }, [adminSecret, autoRefresh, fetchOverview, overview]);
+  }, [adminToken, autoRefresh, fetchOverview, overview]);
+
+  const handleAuthenticated = async (nextSession) => {
+    writeStoredAdminSession(nextSession);
+    setAdminSession(nextSession);
+    setErrorMsg('');
+    await fetchOverview(nextSession.token);
+  };
 
   const handleSignOut = () => {
-    writeStoredSecret('');
-    setAdminSecret('');
+    writeStoredAdminSession(null);
+    setAdminSession(null);
     setOverview(null);
     setErrorMsg('');
     setActionNotice('');
@@ -141,13 +151,13 @@ export default function App() {
     setBusyId(bus.id);
     setErrorMsg('');
     try {
-      await verifyAdminBus(adminSecret, bus.id, nextVerified);
+      await verifyAdminBus(adminToken, bus.id, nextVerified);
       notifyAction(
         nextVerified
           ? `Approved ${bus.vehicle_identifier}`
           : `Revoked verification for ${bus.vehicle_identifier}`
       );
-      await fetchOverview(adminSecret);
+      await fetchOverview(adminToken);
     } catch (err) {
       setErrorMsg(err.response?.data?.error || err.message);
     } finally {
@@ -159,9 +169,9 @@ export default function App() {
     setBusyId(bus.id);
     setErrorMsg('');
     try {
-      await deleteAdminBus(adminSecret, bus.id);
+      await deleteAdminBus(adminToken, bus.id);
       notifyAction(`Removed ${bus.vehicle_identifier}`);
-      await fetchOverview(adminSecret);
+      await fetchOverview(adminToken);
       return true;
     } catch (err) {
       setErrorMsg(err.response?.data?.error || err.message);
@@ -175,11 +185,11 @@ export default function App() {
     setCreatingBus(true);
     setErrorMsg('');
     try {
-      const data = await createAdminBus(adminSecret, payload);
+      const data = await createAdminBus(adminToken, payload);
       notifyAction(
         `Added & verified ${data.bus.vehicle_identifier} (PIN: ${payload.pin})`
       );
-      await fetchOverview(adminSecret);
+      await fetchOverview(adminToken);
       return true;
     } catch (err) {
       setErrorMsg(err.response?.data?.error || err.message);
@@ -193,9 +203,9 @@ export default function App() {
     setBusyId(trip.id);
     setErrorMsg('');
     try {
-      await forceEndAdminTrip(adminSecret, trip.id);
+      await forceEndAdminTrip(adminToken, trip.id);
       notifyAction(`Ended active trip ${trip.vehicle_identifier}`);
-      await fetchOverview(adminSecret);
+      await fetchOverview(adminToken);
     } catch (err) {
       setErrorMsg(err.response?.data?.error || err.message);
     } finally {
@@ -207,9 +217,9 @@ export default function App() {
     setBusyId(trip.id);
     setErrorMsg('');
     try {
-      await clearAdminTripIncident(adminSecret, trip.id);
+      await clearAdminTripIncident(adminToken, trip.id);
       notifyAction(`Cleared alert on ${trip.vehicle_identifier}`);
-      await fetchOverview(adminSecret);
+      await fetchOverview(adminToken);
     } catch (err) {
       setErrorMsg(err.response?.data?.error || err.message);
     } finally {
@@ -217,12 +227,11 @@ export default function App() {
     }
   };
 
-  if (!adminSecret || !overview) {
+  if (!adminSession || !overview) {
     return (
       <AdminLoginPage
-        loading={loading}
-        errorMsg={errorMsg}
-        onUnlock={(secret) => fetchOverview(secret)}
+        externalErrorMsg={errorMsg}
+        onAuthenticated={handleAuthenticated}
       />
     );
   }
@@ -233,6 +242,7 @@ export default function App() {
         activeSection={activeSection}
         onSelectSection={(sec) => handleNavigate(sec)}
         stats={overview.stats}
+        adminUser={adminSession.admin}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
         onSignOut={handleSignOut}
@@ -246,7 +256,7 @@ export default function App() {
           lastSyncedLabel={lastSyncedTime}
           onToggleAutoRefresh={() => setAutoRefresh((prev) => !prev)}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
-          onRefresh={() => fetchOverview(adminSecret)}
+          onRefresh={() => fetchOverview(adminToken)}
           onOpenAddBus={() => setAddBusModalOpen(true)}
         />
 

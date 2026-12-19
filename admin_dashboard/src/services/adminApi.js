@@ -2,12 +2,27 @@ import axios from 'axios';
 import { API_BASE_URL } from '../config';
 import { fetchRoadAlignedPolyline } from '../utils/routeGeometry';
 
-function authHeaders(secret) {
-  return { headers: { 'x-admin-secret': secret } };
+function authHeaders(token) {
+  return { headers: { Authorization: `Bearer ${token}` } };
 }
 
-export async function fetchAdminOverview(secret) {
-  const res = await axios.get(`${API_BASE_URL}/api/admin/overview`, authHeaders(secret));
+export async function fetchAdminAuthStatus() {
+  const res = await axios.get(`${API_BASE_URL}/api/admin/auth/status`);
+  return res.data;
+}
+
+export async function registerFirstAdmin(payload) {
+  const res = await axios.post(`${API_BASE_URL}/api/admin/auth/register`, payload);
+  return res.data;
+}
+
+export async function loginAdmin(payload) {
+  const res = await axios.post(`${API_BASE_URL}/api/admin/auth/login`, payload);
+  return res.data;
+}
+
+export async function fetchAdminOverview(token) {
+  const res = await axios.get(`${API_BASE_URL}/api/admin/overview`, authHeaders(token));
   return res.data;
 }
 

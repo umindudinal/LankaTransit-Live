@@ -1,4 +1,4 @@
-const SESSION_SECRET_KEY = 'lankatransit_admin_secret';
+const ADMIN_SESSION_KEY = 'lankatransit_admin_session';
 
 export const BUS_TYPE_LABELS = {
   NORMAL: 'Normal',
@@ -53,20 +53,23 @@ export const CROWD_META = {
   },
 };
 
-export function readStoredSecret() {
+export function readStoredAdminSession() {
   try {
-    return sessionStorage.getItem(SESSION_SECRET_KEY) || '';
+    const raw = sessionStorage.getItem(ADMIN_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed?.token && parsed?.admin?.email ? parsed : null;
   } catch {
-    return '';
+    return null;
   }
 }
 
-export function writeStoredSecret(secret) {
+export function writeStoredAdminSession(session) {
   try {
-    if (!secret) {
-      sessionStorage.removeItem(SESSION_SECRET_KEY);
+    if (!session) {
+      sessionStorage.removeItem(ADMIN_SESSION_KEY);
     } else {
-      sessionStorage.setItem(SESSION_SECRET_KEY, secret);
+      sessionStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(session));
     }
   } catch {
     // Ignore storage restriction
