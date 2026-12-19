@@ -47,18 +47,14 @@ export default function DriverLoginPage({
 
   return (
     <div className="min-h-dvh bg-slate-50 flex flex-col justify-between p-4">
-      {/* Top Bar */}
-      <div className="max-w-md w-full mx-auto flex items-center justify-between gap-2 pt-1">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-600 shadow-xs">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-          LankaTransit • Crew
-        </span>
+      <div className="max-w-sm w-full mx-auto flex items-center justify-between gap-2">
+        <span className="text-xs font-extrabold text-slate-900">{t.brandName}</span>
 
-        <div className="inline-flex bg-white p-0.5 rounded-xl border border-slate-200 text-[11px] font-bold shadow-xs">
+        <div className="inline-flex bg-white p-0.5 rounded-lg border border-slate-200 text-[11px] font-bold">
           <button
             type="button"
             onClick={() => onToggleLanguage('en')}
-            className={`px-2.5 py-1 rounded-lg transition ${
+            className={`px-2 py-0.5 rounded-md transition ${
               lang === 'en' ? 'bg-slate-900 text-white' : 'text-slate-500'
             }`}
           >
@@ -67,7 +63,7 @@ export default function DriverLoginPage({
           <button
             type="button"
             onClick={() => onToggleLanguage('si')}
-            className={`px-2.5 py-1 rounded-lg transition ${
+            className={`px-2 py-0.5 rounded-md transition ${
               lang === 'si' ? 'bg-slate-900 text-white' : 'text-slate-500'
             }`}
           >
@@ -76,20 +72,7 @@ export default function DriverLoginPage({
         </div>
       </div>
 
-      {/* Main Centered Auth Card */}
-      <div className="max-w-md w-full mx-auto my-auto py-5 flex flex-col gap-3.5">
-        <div className="flex flex-col items-center text-center mb-1">
-          <div className="w-13 h-13 rounded-2xl bg-slate-900 text-white flex items-center justify-center shadow-sm mb-3">
-            <Bus className="w-6 h-6" />
-          </div>
-          <h1 className="text-xl font-extrabold tracking-tight text-slate-900">
-            {t.driverLoginPageTitle}
-          </h1>
-          <p className="text-xs text-slate-500 mt-1 max-w-xs leading-relaxed">
-            {t.driverLoginPageSub}
-          </p>
-        </div>
-
+      <div className="max-w-sm w-full mx-auto my-auto py-6 flex flex-col gap-3">
         <PwaInstallBanner
           t={t}
           canInstall={canInstall}
@@ -99,38 +82,49 @@ export default function DriverLoginPage({
         />
 
         {!allowSelfRegister && (
-          <div className="bg-slate-100 border border-slate-200 text-slate-700 text-xs font-medium px-3.5 py-2.5 rounded-2xl">
+          <div className="bg-white border border-slate-200 text-slate-700 text-xs px-3.5 py-2.5 rounded-xl">
             {t.driverSelfRegisterDisabled}
           </div>
         )}
 
         <form
           onSubmit={handleSubmit}
-          className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm flex flex-col gap-4"
+          className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs flex flex-col gap-3.5"
         >
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              {t.plateLabel}
-            </label>
-            <div className="relative flex items-center">
-              <Bus className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
-              <input
-                type="text"
-                required
-                value={plateInput}
-                onChange={(e) => setPlateInput(e.target.value)}
-                placeholder={t.platePlaceholder}
-                className="w-full min-h-12 bg-slate-50 text-slate-900 text-base sm:text-sm font-bold uppercase rounded-2xl pl-10 pr-3.5 py-2.5 border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/15"
-              />
+          <div className="flex items-center gap-2.5 pb-1">
+            <div className="w-9 h-9 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
+              <Bus className="w-4 h-4" />
+            </div>
+            <div>
+              <h1 className="text-sm font-extrabold text-slate-900">
+                {t.driverLoginPageTitle}
+              </h1>
+              <p className="text-[11px] text-slate-500 leading-snug">
+                {t.driverLoginPageSub}
+              </p>
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
+            <label className="block text-xs font-semibold text-slate-600 mb-1">
+              {t.plateLabel}
+            </label>
+            <input
+              type="text"
+              required
+              value={plateInput}
+              onChange={(e) => setPlateInput(e.target.value)}
+              placeholder={t.platePlaceholder}
+              className="w-full h-10.5 bg-slate-50 text-slate-900 text-sm font-semibold uppercase rounded-lg px-3 border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/15"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">
               {t.driverPinLabel}
             </label>
             <div className="relative flex items-center">
-              <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
+              <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
               <input
                 type={showPin ? 'text' : 'password'}
                 inputMode="numeric"
@@ -140,12 +134,12 @@ export default function DriverLoginPage({
                 value={pinInput}
                 onChange={(e) => setPinInput(e.target.value)}
                 placeholder={t.driverPinPlaceholder}
-                className="w-full min-h-12 bg-slate-50 text-slate-900 text-base sm:text-sm font-bold tracking-widest rounded-2xl pl-10 pr-11 py-2.5 border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/15"
+                className="w-full h-10.5 bg-slate-50 text-slate-900 text-sm font-bold tracking-widest rounded-lg pl-9 pr-10 border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/15"
               />
               <button
                 type="button"
                 onClick={() => setShowPin((prev) => !prev)}
-                className="absolute right-3.5 text-slate-400 hover:text-slate-700 p-1"
+                className="absolute right-2.5 text-slate-400 hover:text-slate-700 p-1"
               >
                 {showPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
@@ -155,35 +149,34 @@ export default function DriverLoginPage({
           <button
             type="submit"
             disabled={loading}
-            className="w-full min-h-12.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold rounded-2xl py-3 px-4 flex items-center justify-center gap-2 shadow-sm transition disabled:opacity-60 mt-1"
+            className="w-full h-11 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-lg px-4 flex items-center justify-center gap-2 transition disabled:opacity-60 mt-1"
           >
             <span>{loading ? '...' : t.driverLoginCta}</span>
-            <ArrowRight className="w-4 h-4" />
+            <ArrowRight className="w-3.5 h-3.5" />
           </button>
+
+          {allowSelfRegister && (
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
+              <span className="text-slate-500">{t.driverNoAccountPrompt}</span>
+              <Link
+                to="/register"
+                className="font-bold text-slate-900 hover:underline shrink-0"
+              >
+                {t.driverGoToRegister}
+              </Link>
+            </div>
+          )}
         </form>
 
         {visibleError && (
-          <div className="bg-red-50 border border-red-200 text-red-800 text-xs p-3.5 rounded-2xl flex items-center gap-2">
+          <div className="bg-red-50 border border-red-200 text-red-800 text-xs p-3 rounded-lg flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
             <span>{visibleError}</span>
           </div>
         )}
-
-        {allowSelfRegister && (
-          <Link
-            to="/register"
-            className="bg-white hover:bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3.5 flex items-center justify-between gap-2 text-xs shadow-xs transition"
-          >
-            <span className="text-slate-600 font-medium">{t.driverNoAccountPrompt}</span>
-            <span className="font-extrabold text-slate-900 inline-flex items-center gap-1 shrink-0">
-              <span>{t.driverGoToRegister}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </span>
-          </Link>
-        )}
       </div>
 
-      <div className="text-center text-[11px] text-slate-400 pb-1">
+      <div className="text-center text-[11px] text-slate-400">
         {t.brandName} • {t.brandTagline}
       </div>
     </div>
