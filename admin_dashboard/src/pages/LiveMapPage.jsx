@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CircleMarker,
   MapContainer,
@@ -97,29 +97,40 @@ export default function LiveMapPage({
   const [stationsByRoute, setStationsByRoute] = useState({});
   const [showStops, setShowStops] = useState(true);
   const [focusTarget, setFocusTarget] = useState(null);
-  const loadedRef = useRef({});
+  const inFlightRef = useRef({});
+  const loadedIdsRef = useRef(new Set());
 
   useEffect(() => {
-    let active = true;
-    routes.forEach((route) => {
-      if (!route?.id || loadedRef.current[route.id]) return;
-      loadedRef.current[route.id] = true;
+    let cancelled = false;
 
-      fetchRouteGeometryData(route.id, route.route_code)
+    routes.forEach((route) => {
+      if (!route?.id || loadedIdsRef.current.has(route.id)) return;
+
+      if (!inFlightRef.current[route.id]) {
+        inFlightRef.current[route.id] = fetchRouteGeometryData(
+          route.id,
+          route.route_code
+        ).finally(() => {
+          delete inFlightRef.current[route.id];
+        });
+      }
+
+      inFlightRef.current[route.id]
         .then((geom) => {
-          if (!active) return;
+          if (cancelled || !geom) return;
+          loadedIdsRef.current.add(route.id);
           setStationsByRoute((prev) => ({
             ...prev,
             [route.id]: geom,
           }));
         })
         .catch(() => {
-          delete loadedRef.current[route.id];
+          // Will retry on next refresh if needed
         });
     });
 
     return () => {
-      active = false;
+      cancelled = true;
     };
   }, [routes]);
 
@@ -263,7 +274,7 @@ export default function LiveMapPage({
               }
               const lineColor = getRouteColor(routeData.routeCode);
               return (
-                <div key={routeId}>
+                <Fragment key={routeId}>
                   <Polyline
                     positions={routeData.roadGeometry}
                     color={lineColor}
@@ -290,7 +301,7 @@ export default function LiveMapPage({
                         </Popup>
                       </CircleMarker>
                     ))}
-                </div>
+                </Fragment>
               );
             })}
 
