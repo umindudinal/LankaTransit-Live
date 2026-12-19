@@ -64,6 +64,7 @@ flowchart LR
 - **Mobile-First Installable PWA:** Includes `manifest.webmanifest`, PNG app icons (`192x192`, `512x512`, `180x180`), and a Service Worker (`sw.js`) for app-shell caching, offline resilience, and notification clicks.
 - **Bilingual UI (`EN` / `සිං`):** Instant language toggle across map controls, ETA cards, crowd levels, and onboarding flows.
 - **Live Map Radar:** OpenStreetMap tiles with OSRM road-aligned route polylines (waypoint-sampled), custom SVG bus markers with live crowd indicator dots, route dropdown selector, instant bus-stop autocomplete search (`StopSearchBar`), nearest-stop GPS detection, and browser arrival alerts (`<= 3 min`).
+- **Origin → Destination Route Finder (`Find Bus`):** Lets commuters search from any origin stop (or nearest GPS stop) to any destination without knowing route numbers, returning **direct buses** (with required `OUTBOUND`/`INBOUND` direction and live active bus count) plus **1-transfer connections** (`<= 350m` walk) with one-tap map filtering.
 - **Onboard Live Sharing, Wake Lock & 250m Auto Check-Out (Geofencing):** Browser `Geolocation.watchPosition` telemetry streaming paired with the **Screen Wake Lock API** so the screen stays awake while sharing, plus automatic **250m route geofencing** on both the client and backend that ends sharing (`autoCheckedOut: true`) if a rider walks > 250m off the bus corridor after alighting.
 - **4-Tier Crowd Voting with GPS Proximity & Rate-Limiting:** Commuters report cabin occupancy as `LOW`, `MODERATE`, `HIGH`, or `PACKED`; the backend verifies voter `(lat, lng)` is within **500m** of the active bus, rate-limits each `sessionId` to **1 vote per bus every 15 minutes** (`429 VOTE_RATE_LIMITED`), and broadcasts the dominant occupancy status.
 - **Two-Way Direction Support (`OUTBOUND` / `INBOUND`):** Riders choose their destination direction when boarding, preventing opposite-direction buses from colliding during 250m proximity matching, while reversing stop sequences and ETA calculations dynamically.
@@ -282,6 +283,7 @@ npm run preview
 | `POST` | `/api/trips/:tripId/vote` | Submit cabin crowd vote (`LOW`, `MODERATE`, `HIGH`, `PACKED`) with 500m GPS proximity check and 15-min rate limit |
 | `POST` | `/api/trips/:tripId/checkout` | Remove commuter session from active trip telemetry |
 | `GET` | `/api/routes` | List all transit routes ordered by `route_code` |
+| `GET` | `/api/routes/find` | Find direct and 1-transfer bus routes between `origin` and `destination` stops |
 | `GET` | `/api/routes/:routeId/stations` | Fetch ordered stations (`lat`, `lng`) for a route |
 | `GET` | `/api/routes/:routeId/geometry` | Fetch cached OSRM road-aligned polyline + ordered stations |
 | `GET` | `/api/stations` | List all stations across routes |

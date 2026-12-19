@@ -26,6 +26,7 @@ const {
   DIRECTIONS,
   enrichTripWithDirection,
 } = require('./services/directionHelper');
+const { findRoutesBetweenStops } = require('./services/routeFinderService');
 
 const app = express();
 app.use(cors({ origin: '*', methods: ['GET', 'POST', 'OPTIONS'] }));
@@ -191,6 +192,18 @@ app.get('/api/trips', async (req, res) => {
     res.json(enriched);
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// Origin -> Destination route finder (direct + 1-transfer buses)
+app.get('/api/routes/find', async (req, res) => {
+  try {
+    await ensureRecentCleanup(io).catch(() => {});
+    const { origin, destination } = req.query;
+    const result = await findRoutesBetweenStops({ origin, destination });
+    res.json(result);
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ error: err.message });
   }
 });
 

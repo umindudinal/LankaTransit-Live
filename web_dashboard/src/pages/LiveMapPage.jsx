@@ -22,6 +22,7 @@ import {
   RefreshCw,
   Users,
   Gauge,
+  Compass,
 } from 'lucide-react';
 import { API_BASE_URL } from '../config';
 import { supabase } from '../services/supabaseClient';
@@ -31,6 +32,7 @@ import { fetchRoadAlignedPolyline } from '../utils/routeGeometry';
 import { translations } from '../i18n/translations';
 import CommuterCheckInPanel from '../components/CommuterCheckInPanel';
 import StopSearchBar from '../components/StopSearchBar';
+import RouteFinderPanel from '../components/RouteFinderPanel';
 
 const routeColors = {
   '138': '#1d4ed8',
@@ -570,6 +572,22 @@ export default function LiveMapPage() {
     [fetchTripsData, stationsByRoute]
   );
 
+  const handleSelectFoundRoute = useCallback(
+    ({ routeCode, direction, stopName, stationObj }) => {
+      setSelectedRoute(routeCode);
+      setSelectedDirection(direction || 'ALL');
+      setSelectedStop(stopName || 'ALL');
+      setActiveTab('radar');
+      alertedTripsRef.current.clear();
+      fetchTripsData(stopName || 'ALL', direction || 'ALL');
+
+      if (stationObj?.lat && stationObj?.lng) {
+        setFocusTarget({ lat: stationObj.lat, lng: stationObj.lng, zoom: 15 });
+      }
+    },
+    [fetchTripsData]
+  );
+
   const filteredStationsDropdown = useMemo(
     () =>
       selectedRoute === 'ALL'
@@ -1026,28 +1044,42 @@ export default function LiveMapPage() {
         )}
 
         {/* Desktop Mode Tabs */}
-        <div className="grid grid-cols-2 gap-1 bg-slate-200/70 p-1 rounded-xl">
+        <div className="grid grid-cols-3 gap-1 bg-slate-200/70 p-1 rounded-xl">
           <button
             type="button"
             onClick={() => setActiveTab('radar')}
-            className={`py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+            className={`py-2 px-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition ${
               activeTab === 'radar'
                 ? 'bg-white text-slate-900 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <MapIcon className="w-3.5 h-3.5" /> {t.tabMap}
+            <MapIcon className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">{t.tabMap}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('finder')}
+            className={`py-2 px-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition ${
+              activeTab === 'finder'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Compass className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">{t.tabFinder}</span>
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('checkin')}
-            className={`py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+            className={`py-2 px-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition ${
               activeTab === 'checkin'
                 ? 'bg-white text-slate-900 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <Bus className="w-3.5 h-3.5" /> {t.tabOnboard}
+            <Bus className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">{t.tabOnboard}</span>
           </button>
         </div>
 
@@ -1062,6 +1094,14 @@ export default function LiveMapPage() {
             onTripBoarded={handleTripBoarded}
             onTelemetrySent={handleTelemetrySent}
             onCrowdUpdated={handleCrowdUpdated}
+            t={t}
+          />
+        ) : activeTab === 'finder' ? (
+          <RouteFinderPanel
+            allStations={allStations}
+            stationsByRoute={stationsByRoute}
+            routeColors={routeColors}
+            onSelectFoundRoute={handleSelectFoundRoute}
             t={t}
           />
         ) : (
@@ -1282,6 +1322,19 @@ export default function LiveMapPage() {
           </div>
         </div>
 
+        {/* Mobile Find Bus Tab */}
+        {activeTab === 'finder' && (
+          <div className="lg:hidden h-full overflow-y-auto p-4 pb-10 bg-slate-50">
+            <RouteFinderPanel
+              allStations={allStations}
+              stationsByRoute={stationsByRoute}
+              routeColors={routeColors}
+              onSelectFoundRoute={handleSelectFoundRoute}
+              t={t}
+            />
+          </div>
+        )}
+
         {/* Mobile Onboard Tab */}
         {activeTab === 'checkin' && (
           <div className="lg:hidden h-full overflow-y-auto p-4 pb-10 bg-slate-50">
@@ -1302,7 +1355,7 @@ export default function LiveMapPage() {
       </main>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="lg:hidden grid grid-cols-2 bg-white border-t border-slate-200 shrink-0 pb-[env(safe-area-inset-bottom)]">
+      <nav className="lg:hidden grid grid-cols-3 bg-white border-t border-slate-200 shrink-0 pb-[env(safe-area-inset-bottom)]">
         <button
           type="button"
           onClick={() => setActiveTab('radar')}
@@ -1312,6 +1365,16 @@ export default function LiveMapPage() {
         >
           <MapIcon className="w-5 h-5" />
           <span>{t.tabMap}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('finder')}
+          className={`py-2.5 flex flex-col items-center justify-center gap-1 text-xs font-bold ${
+            activeTab === 'finder' ? 'text-blue-700' : 'text-slate-400'
+          }`}
+        >
+          <Compass className="w-5 h-5" />
+          <span>{t.tabFinder}</span>
         </button>
         <button
           type="button"
