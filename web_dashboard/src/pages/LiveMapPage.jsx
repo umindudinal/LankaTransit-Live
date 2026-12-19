@@ -1363,8 +1363,8 @@ export default function LiveMapPage() {
         <button
           type="button"
           onClick={() => setActiveTab('radar')}
-          className={`py-2.5 flex flex-col items-center justify-center gap-1 text-xs font-bold ${
-            activeTab === 'radar' ? 'text-blue-700' : 'text-slate-400'
+          className={`py-2.5 flex flex-col items-center justify-center gap-1 text-xs font-bold transition ${
+            activeTab === 'radar' ? 'text-slate-900' : 'text-slate-400 hover:text-slate-600'
           }`}
         >
           <MapIcon className="w-5 h-5" />
@@ -1373,8 +1373,8 @@ export default function LiveMapPage() {
         <button
           type="button"
           onClick={() => setActiveTab('finder')}
-          className={`py-2.5 flex flex-col items-center justify-center gap-1 text-xs font-bold ${
-            activeTab === 'finder' ? 'text-blue-700' : 'text-slate-400'
+          className={`py-2.5 flex flex-col items-center justify-center gap-1 text-xs font-bold transition ${
+            activeTab === 'finder' ? 'text-slate-900' : 'text-slate-400 hover:text-slate-600'
           }`}
         >
           <Compass className="w-5 h-5" />
@@ -1383,8 +1383,8 @@ export default function LiveMapPage() {
         <button
           type="button"
           onClick={() => setActiveTab('checkin')}
-          className={`py-2.5 flex flex-col items-center justify-center gap-1 text-xs font-bold ${
-            activeTab === 'checkin' ? 'text-blue-700' : 'text-slate-400'
+          className={`py-2.5 flex flex-col items-center justify-center gap-1 text-xs font-bold transition ${
+            activeTab === 'checkin' ? 'text-slate-900' : 'text-slate-400 hover:text-slate-600'
           }`}
         >
           <Bus className="w-5 h-5" />

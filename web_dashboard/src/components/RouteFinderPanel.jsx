@@ -242,7 +242,7 @@ function StopAutocompleteInput({
             onClick={onRightAction}
             disabled={rightActionDisabled}
             title={rightActionTitle}
-            className="text-[11px] font-bold text-blue-700 hover:text-blue-800 inline-flex items-center gap-1 disabled:opacity-50"
+            className="text-[11px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 px-2 py-0.5 rounded-lg inline-flex items-center gap-1 transition disabled:opacity-50"
           >
             {rightActionContent}
           </button>
@@ -271,7 +271,7 @@ function StopAutocompleteInput({
             }
           }}
           placeholder={placeholder}
-          className="w-full min-h-[42px] bg-slate-50 text-slate-900 text-base lg:text-xs font-semibold rounded-xl pl-9 pr-8 py-2 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 focus:bg-white placeholder:text-slate-400 placeholder:font-medium"
+          className="w-full min-h-[42px] bg-slate-50 text-slate-900 text-base lg:text-xs font-semibold rounded-xl pl-9 pr-8 py-2 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-400 focus:bg-white placeholder:text-slate-400 placeholder:font-medium"
         />
         {value && (
           <button
@@ -470,7 +470,7 @@ export default function RouteFinderPanel({
       >
         <div>
           <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-900">
-            <Compass className="w-4 h-4 text-blue-700" />
+            <Compass className="w-4 h-4 text-slate-800" />
             <span>{t.finderTitle}</span>
           </div>
           <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
@@ -521,7 +521,7 @@ export default function RouteFinderPanel({
         <button
           type="submit"
           disabled={searching}
-          className="w-full min-h-[42px] bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold rounded-xl py-2.5 px-4 flex items-center justify-center gap-2 transition disabled:opacity-60"
+          className="w-full min-h-11 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl py-3 px-4 flex items-center justify-center gap-2 shadow-sm active:scale-[0.99] transition disabled:opacity-60"
         >
           <Search className="w-4 h-4" />
           <span>{searching ? t.finderSearching : t.finderSearchCta}</span>
@@ -589,7 +589,7 @@ export default function RouteFinderPanel({
                   <button
                     type="button"
                     onClick={() => handleOpenLegOnMap(item)}
-                    className="inline-flex items-center gap-1 font-bold text-blue-700 hover:text-blue-800"
+                    className="inline-flex items-center gap-1 font-bold text-slate-900 bg-slate-100 hover:bg-slate-200 px-2.5 py-1 rounded-lg transition"
                   >
                     <span>{t.finderViewOnMap}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -637,7 +637,7 @@ export default function RouteFinderPanel({
                   <button
                     type="button"
                     onClick={() => handleOpenLegOnMap(leg1)}
-                    className="text-[11px] font-bold text-blue-700 hover:underline shrink-0"
+                    className="text-[11px] font-bold text-slate-800 bg-slate-100 hover:bg-slate-200 px-2 py-1 rounded-lg transition shrink-0"
                   >
                     {t.finderCheckLeg}
                   </button>
@@ -671,7 +671,7 @@ export default function RouteFinderPanel({
                   <button
                     type="button"
                     onClick={() => handleOpenLegOnMap(leg2)}
-                    className="text-[11px] font-bold text-blue-700 hover:underline shrink-0"
+                    className="text-[11px] font-bold text-slate-800 bg-slate-100 hover:bg-slate-200 px-2 py-1 rounded-lg transition shrink-0"
                   >
                     {t.finderCheckLeg}
                   </button>
